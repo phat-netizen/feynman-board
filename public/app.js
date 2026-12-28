@@ -17,7 +17,7 @@ const note = t => $('note').textContent = t;
 const cv = $('cv'), top = $('top'), g = cv.getContext('2d'), tg = top.getContext('2d');
 let tool = 'pen', color = 0, cur = null, trail = [], hit = null, sawPen = false;
 const live = () => S.strokes.filter(s => s.page === S.page && !s.gone);
-const FONT = '34px "Patrick Hand", cursive';
+const FONT = '600 32px Mali, cursive';
 const seg = (c, s, i) => {
   const p = s.p, a = p[i - 2] || p[i - 1], b = p[i - 1], d = p[i];
   c.strokeStyle = c.fillStyle = PENS[s.c][1]; c.lineWidth = 5; c.lineCap = c.lineJoin = 'round'; c.beginPath();
@@ -26,7 +26,7 @@ const seg = (c, s, i) => {
 };
 const stroke = (c, s) => {
   c.strokeStyle = c.fillStyle = PENS[s.c][1]; c.lineWidth = 5; c.lineCap = c.lineJoin = 'round';
-  if (s.tx) { c.font = FONT; c.textAlign = 'left'; c.textBaseline = 'top'; return c.fillText(s.tx, s.p[0][0], s.p[0][1]); }
+  if (s.tx) { c.font = FONT; c.textAlign = 'left'; c.textBaseline = 'top'; return c.fillText(s.tx, s.p[0][0], s.p[0][1] + 8); }
   if (s.sh) { c.beginPath(); s.p.forEach(p => c.lineTo(p[0], p[1])); return c.stroke(); }
   s.p.forEach((_, i) => seg(c, s, i));
   const n = s.p.length; if (n > 1) { const a = s.p[n - 2], b = s.p[n - 1]; c.beginPath(); c.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); c.lineTo(b[0], b[1]); c.stroke(); }
@@ -44,12 +44,24 @@ const redraw = () => {
   ring(); $('hint').hidden = S.strokes.length > 0; $('undo').disabled = !S.ops.length;
 };
 const size = () => {
-  const f = $('fit'), narrow = innerWidth <= 900, w = Math.max(200, Math.min(f.clientWidth - 16, narrow ? 1e4 : (f.clientHeight - 16) * W / H));
-  $('wrap').style.width = w + 'px'; $('wrap').style.height = w * H / W + 'px';
+  const f = $('left'), rest = $('tools').offsetHeight + $('live').offsetHeight + 60;
+  const w = Math.max(200, Math.min(f.clientWidth - 20, innerWidth <= 900 ? 1e4 : (f.clientHeight - rest) * W / H));
+  $('wrap').style.width = w + 'px'; $('wrap').style.height = w * H / W + 'px'; $('tools').style.width = w + 20 + 'px';
   for (const c of [cv, top]) { c.width = Math.round(w * devicePixelRatio); c.height = Math.round(w * H / W * devicePixelRatio); }
   redraw();
 };
-const sizer = new ResizeObserver(size); sizer.observe($('fit'));
+// Chalk grain: a noise mask over the canvases, so live strokes have it too and the picture Claude gets stays clean.
+{
+  const n = document.createElement('canvas'), x = n.getContext('2d'); n.width = n.height = 256; const d = x.createImageData(256, 256);
+  for (let i = 3; i < d.data.length; i += 4) d.data[i] = Math.random() < .2 ? 70 : 215 + Math.random() * 40;
+  x.putImageData(d, 0, 0); document.documentElement.style.setProperty('--grain', `url(${n.toDataURL()})`);
+}
+const sizer = new ResizeObserver(size); sizer.observe($('left')); sizer.observe($('tools'));
+// The student's eyes follow your hand.
+addEventListener('pointermove', e => {
+  const b = $('stu').lastElementChild.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2, l = Math.hypot(x, y) || 1;
+  $('stu').style.setProperty('--ex', (x / l * 5).toFixed(1) + 'px'); $('stu').style.setProperty('--ey', (y / l * 5).toFixed(1) + 'px');
+});
 const box = ps => { const x = ps.map(p => p[0]), y = ps.map(p => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)].map(Math.round); };
 const groupBox = ss => { const b = ss.map(s => s.b); return [Math.min(...b.map(k => k[0])), Math.min(...b.map(k => k[1])), Math.max(...b.map(k => k[2])), Math.max(...b.map(k => k[3]))]; };
 const inside = (p, b, pad) => p[0] > b[0] - pad && p[1] > b[1] - pad && p[0] < b[2] + pad && p[1] < b[3] + pad;
@@ -77,8 +89,8 @@ const label = p => {
   let over = false;
   const end = keep => {
     if (over) return; over = true; const tx = i.value.trim(); i.remove(); if (!keep || !tx) return;
-    const t = now(); g.font = FONT; const w = Math.ceil(g.measureText(tx).width), q = [Math.max(0, Math.min(p[0], W - w)), Math.min(p[1], H - 40)];
-    const s = { t, page: S.page, c: color, p: [q], tx, b: [q[0], q[1], q[0] + w, q[1] + 36] }; s.g = groupFor(q, t); add(s); redraw(); save(); poke();
+    const t = now(); g.font = FONT; const w = Math.ceil(g.measureText(tx).width), q = [Math.max(0, Math.min(p[0], W - w)), Math.min(p[1], H - 56)];
+    const s = { t, page: S.page, c: color, p: [q], tx, b: [q[0], q[1], q[0] + w, q[1] + 50] }; s.g = groupFor(q, t); add(s); redraw(); save(); poke();
   };
   i.oninput = poke; i.onblur = () => end(true); i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); };
 };
@@ -193,8 +205,8 @@ const why = e => {
 const ready = () => { $('ask').disabled = $('done').disabled = $('retry').disabled = !sample; };
 const mood = (m, t) => { $('stu').dataset.m = m; $('mood').textContent = t; };
 const addLine = e => {
-  if (e.k !== 'say' && e.k !== 'stu') return; const p = document.createElement('p'), b = document.createElement('b'), s = document.createElement('span');
-  p.className = e.k === 'stu' ? 's' : ''; b.textContent = (e.k === 'stu' ? T.pupil : T.you) + ' ' + mmss(e.t); s.textContent = e.text; p.append(b, s); $('log').append(p); $('log').scrollTop = 1e9;
+  if (e.k !== 'say' && e.k !== 'stu') return; const p = document.createElement('p'), b = document.createElement('time'), s = document.createElement('span'), n = document.createElement('i');
+  p.className = e.k === 'stu' ? 's' : ''; n.className = 'sr'; n.textContent = e.k === 'stu' ? T.pupil : T.you; b.textContent = mmss(e.t); b.append(n); s.textContent = e.text; p.append(b, s); $('log').append(p); $('log').scrollTop = 1e9;
   if (e.k !== 'say') return;
   s.contentEditable = 'true'; s.title = T.fix; s.setAttribute('role', 'textbox'); s.setAttribute('aria-label', T.fix); s.oninput = poke;
   s.onkeydown = v => { if (v.key === 'Enter') { v.preventDefault(); s.blur(); } };
@@ -226,8 +238,8 @@ const ask = async () => {
 $('ask').onclick = ask;
 $('say').onsubmit = e => { e.preventDefault(); speak($('txt').value); $('txt').value = ''; };
 $('txt').oninput = poke;
-for (const k of ['topic', 'level', 'src']) $(k).oninput = () => { S[k] = $(k).value; save(); };
-const fields = () => { for (const k of ['topic', 'level', 'src']) $(k).value = S[k]; };
+for (const k of ['topic', 'level', 'src']) $(k).oninput = () => { S[k] = $(k).value; $('stu').dataset.l = S.level; save(); };
+const fields = () => { for (const k of ['topic', 'level', 'src']) $(k).value = S[k]; $('stu').dataset.l = S.level; };
 
 // ---- Mic ----
 let mic = null, micState = 'idle', phraseAt = null;
@@ -343,9 +355,10 @@ $('fresh').onclick = () => start($('fresh'), T.fresh);
 const listPast = () => {
   const l = past(); $('list').replaceChildren(...(l.length ? l.map(p => {
     const b = (t, f) => { const n = el('button', t); n.onclick = () => f(n); return n; }, n = k => arr(p.j[k]).length;
-    return el('article', '', el('div', '', el('strong', p.topic || T.untitled), el('small', new Date(p.date).toLocaleDateString(ui) + ' · ' + T.counts(n('wrong'), n('missing'), n('confusing'))), str(p.j.verdict)),
-      b(T.view, () => { viewing = p; $('past').hidden = true; $('rep').hidden = false; $('rep').scrollTop = 0; buttons(false); show(p, true); }),
+    const acts = el('div', '', b(T.view, () => { viewing = p; $('past').hidden = true; $('rep').hidden = false; $('rep').scrollTop = 0; buttons(false); show(p, true); }),
       b(T.again, n => start(n, T.again, p)), b(T.del, () => { keep(past().filter(x => x.id !== p.id)); listPast(); }));
+    const card = el('article', '', el('div', '', el('strong', p.topic || T.untitled), el('small', `${new Date(p.date).toLocaleDateString(ui)}: ${T.counts(n('wrong'), n('missing'), n('confusing'))}`), str(p.j.verdict)));
+    acts.className = 'acts'; card.append(acts); return card;
   }) : [el('p', T.noPast)]));
 };
 $('pastB').onclick = () => { listPast(); $('past').hidden = false; $('pastX').focus(); };
