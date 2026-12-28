@@ -1,0 +1,66 @@
+# Feynman Board
+
+[English](README.md)
+
+Học bằng cách giảng lại. Bạn vẽ, chỉ và nói trên bảng phấn. Claude đóng vai một học sinh chưa biết gì về chủ đề, phản ứng mỗi khi bạn dừng. Khi bạn giảng xong, giám khảo đối chiếu bài giảng với kiến thức đúng và cho biết phần nào nên giảng lại.
+
+![Bảng giữa buổi giảng: học sinh giơ tay và khoanh khung DNS đang thắc mắc](docs/board.jpg)
+
+## Có gì
+
+- **Hiểu thứ tự bạn vẽ.** Từng nét, chữ, mũi tên và lần chỉ tay được ghi kèm mốc thời gian, cạnh lời bạn nói lúc đó. Nhờ vậy Claude biết "cái này" là cái nào.
+- **Phản ứng như người nghe.** Học sinh gật gù, nhăn mặt hoặc giơ tay, và khoanh chỗ đang thắc mắc trên bảng.
+- **Không sửa hộ bạn.** Học sinh được dặn tin đúng những gì bạn giảng. Giám khảo đọc bản ghi gốc chứ không chỉ đọc phần học sinh tóm tắt, nên lỗi không bị lấp đi.
+- **Tách sai với khó hiểu.** Báo cáo chia riêng chỗ bạn giảng sai, chỗ bỏ sót và chỗ đúng nhưng khó theo dõi.
+- **Nhớ lần trước.** Giảng lại cùng chủ đề, giám khảo sẽ nói lỗi cũ nào đã hết.
+- **Dùng tài liệu của bạn.** Dán ghi chú vào để giám khảo đối chiếu.
+
+## Cách chạy
+
+Cần [Node.js](https://nodejs.org) 20 trở lên và [Claude Code](https://claude.com/claude-code) đã đăng nhập. Không phải cài thêm gì.
+
+### Chạy như một app
+
+```sh
+git clone https://github.com/phat-sama/feynman-board
+cd feynman-board
+node server.mjs
+```
+
+Bảng mở ở `http://127.0.0.1:4747`. Muốn dùng mic thì mở bằng Chrome hoặc Edge, trình duyệt khác thì gõ chữ. Trong menu trình duyệt có mục cài trang thành app có cửa sổ riêng.
+
+### Plugin cho Claude Code
+
+```
+/plugin marketplace add phat-sama/feynman-board
+/plugin install feynman-board@feynman-board
+```
+
+Sau đó nói "để tôi giảng lại cho nghe" hoặc gõ `/feynman-board:feynman`. Claude đang chat với bạn sẽ làm học sinh.
+
+### Claude Desktop hoặc ứng dụng MCP khác
+
+Thêm đoạn này vào cấu hình MCP, thay bằng đường dẫn thật:
+
+```json
+{
+  "mcpServers": {
+    "feynman-board": { "command": "node", "args": ["/path/to/feynman-board/server.mjs", "--mcp"] }
+  }
+}
+```
+
+Rồi bảo Claude mở bảng.
+
+## Riêng tư và chi phí
+
+- Lời giảng và ảnh bảng được gửi tới Claude bằng tài khoản của bạn và tính vào hạn mức. Khi bật "Tự phản ứng", mỗi lần bạn dừng sau khi nói thêm là một lượt gọi.
+- Trong app, trình duyệt tự nhận giọng nói. Chrome và Edge gửi âm thanh tới Google hoặc Microsoft để chép thành chữ.
+- Bài giảng và báo cáo nằm trong bộ nhớ trình duyệt. Server chỉ nghe trên máy bạn và từ chối yêu cầu từ trang web khác.
+- Giám khảo là AI và có thể nhầm. Điều gì quan trọng thì hãy kiểm tra lại.
+
+Phần cài đặt model, cổng và cách code được tổ chức nằm trong [README tiếng Anh](README.md).
+
+## Giấy phép
+
+[MIT](LICENSE)

@@ -1,0 +1,12 @@
+{
+  "name": "feynman-board",
+  "version": "1.0.0",
+  "description": "Learn by teaching: draw, point and talk on a chalkboard while Claude plays the student, then the examiner.",
+  "type": "module",
+  "bin": { "feynman-board": "server.mjs" },
+  "files": ["server.mjs", "public"],
+  "scripts": { "start": "node server.mjs", "test": "node --test" },
+  "engines": { "node": ">=20" },
+  "keywords": ["feynman", "learning", "claude", "mcp", "whiteboard", "teach-back"],
+  "license": "MIT"
+}

@@ -1,0 +1,50 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UI test</title><style>body{margin:0}iframe{border:0;width:100vw;height:100vh;display:block}</style><iframe id="f"></iframe>
+<script type="module">
+// Drives the whole page with a fake Claude and a fake mic. Serve the repo root (python -m http.server) and open
+// /test/ui.html; the title and window.result say PASS or FAIL. Add ?lang=en for the English screen.
+const lang = new URLSearchParams(location.search).get('lang') || 'vi', en = lang === 'en';
+localStorage.clear(); localStorage.setItem('feynman-ui', JSON.stringify(lang));
+const calls = [], h = {}, wait = ms => new Promise(r => setTimeout(r, ms)), ok = (c, m) => { if (!c) throw Error(m); };
+const until = async (f, m) => { for (let i = 0; i < 60; i++) { if (f()) return; await wait(150); } throw Error(m); };
+const sample = () => {}; sample.limits = async () => ({ images: { maxCount: 5 } });
+sample.json = async (p, o) => { calls.push({ p, o }); await wait(80);
+  if (p.includes('"mood"')) return { mood: 'ask', text: en ? 'What does DNS actually hand back?' : 'DNS trả về cho mình cái gì vậy bạn?', group: 2 };
+  if (p.includes('You are an examiner')) return en
+    ? { verdict: 'You know the main flow, but DNS does not do what you said.', progress: [], wrong: [{ quote: 'DNS encrypts the request', why: 'DNS only turns a name into an IP address.', correct: 'TLS does the encryption.' }], missing: [{ point: 'Opening the TCP connection', why: 'A request needs a connection to travel on.' }], confusing: [], delivery: ['You drew the arrow before the server existed.'], solid: ['Request and response'], reteach: ['DNS: what does it give back?'] }
+    : { verdict: 'Bạn nắm luồng chính nhưng nhầm vai trò của DNS.', progress: [], wrong: [{ quote: 'DNS mã hoá request', why: 'DNS chỉ đổi tên miền ra địa chỉ IP.', correct: 'TLS mới mã hoá.' }], missing: [{ point: 'Bước mở kết nối TCP', why: 'Request cần kết nối trước.' }], confusing: [], delivery: ['Vẽ mũi tên trước khi có hộp server.'], solid: ['Request và response'], reteach: ['DNS: nó trả về cái gì?'] };
+  return { understood: [en ? 'The browser asks DNS, then talks to the server.' : 'Trình duyệt hỏi DNS rồi nói chuyện với server.', '<img src=x>'], unclear: [] }; };
+const dict = { onPartial: f => h.p = f, onFinal: f => h.f = f, onState: f => h.s = f, start: async () => h.s({ state: 'listening' }), stop: async () => h.s({ state: 'idle', reason: 'stopped' }) };
+const w = f.contentWindow, d = f.contentDocument, html = (await (await fetch('/public/index.html')).text()).replace('<head>', '<head><base href="/public/">');
+w.claude = { use: async n => ({ sample, dictation: dict })[n] ?? null };
+d.open(); d.write(html); d.close();
+const $ = i => d.getElementById(i);
+try {
+  await until(() => $('ask') && !$('ask').disabled, 'page starts'); await d.fonts.ready; await wait(200);
+  const cv = $('cv'); cv.setPointerCapture = () => {};
+  const ev = (type, x, y) => { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new w.PointerEvent(type, { clientX: r.left + x / 1200 * r.width, clientY: r.top + y / 750 * r.height, isPrimary: true, pointerId: 1, pointerType: 'mouse', cancelable: true })); };
+  const drag = (...ps) => { ps.forEach(([x, y], i) => ev(i ? 'pointermove' : 'pointerdown', x, y)); ev('pointerup', ...ps.at(-1)); };
+  const use = t => d.querySelector(`[data-tool=${t}]`).click(), pen = i => d.querySelector(`[data-c="${i}"]`).click();
+  const write = (x, y, s) => { use('text'); ev('pointerdown', x, y); $('lab').value = s; $('lab').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' })); use('text'); };
+  $('topic').value = en ? 'What happens when I open a website?' : 'Mở một trang web thì chuyện gì xảy ra?'; $('topic').dispatchEvent(new w.Event('input'));
+  use('box'); drag([90, 300], [330, 430]); write(130, 345, 'Browser'); await wait(1600);
+  pen(1); use('box'); drag([490, 90], [700, 210]); write(555, 130, 'DNS'); await wait(1600);
+  pen(3); use('arrow'); drag([300, 285], [480, 170]); await wait(1600);
+  pen(0); use('box'); drag([860, 300], [1100, 430]); write(920, 345, 'Server'); await wait(1600);
+  pen(2); use('arrow'); drag([345, 365], [845, 365]); use('point'); drag([560, 130], [620, 150]); use('point');
+  $('mic').click(); h.p({ text: '…' }); h.f({ text: en ? 'The browser asks DNS first. DNS encrypts the request, and then it goes to the server.' : 'Trình duyệt hỏi DNS trước. DNS mã hoá request, rồi request mới tới server.' });
+  await until(() => $('stu').dataset.m === 'ask', 'reacts after a pause');
+  const p = calls[0].p; ok(/points at group 2/.test(p) && /text "DNS"/.test(p) && /arrow \(300,285\)→\(480,170\)/.test(p) && /--- NEW PART|TEACHER says/.test(p), 'transcript: ' + p.match(/<transcript>[^]*/)[0]);
+  ok(calls[0].o.images[0].size > 1000, 'board picture'); ok(!$('ring').hidden, 'student points back');
+  window.stage = 'lesson'; if (location.hash === '#lesson') throw Error('stopped at lesson');
+  const line = d.querySelector('#log span[contenteditable]'); line.textContent += ' OK'; line.dispatchEvent(new w.Event('blur'));
+  use('erase'); drag([600, 365], [600, 366]); $('undo').click(); $('clear').click(); $('undo').click();
+  $('done').click(); await until(() => !$('stop').hidden === false && $('judge').textContent, 'report');
+  ok(calls.length === 3 && / OK"/.test(calls[2].p), 'graded once, on the corrected words'); ok(!/progress/.test(calls[2].p), 'no progress on a first lesson'); ok(/TLS/.test($('judge').textContent), 'report text'); ok(!d.querySelector('#recap img'), 'answers are text, not HTML');
+  await wait(700); const s = JSON.parse(localStorage.getItem('feynman-lesson')); ok(s.strokes.every(x => !x.gone) && s.page === 0 && s.report.j, 'undo and autosave');
+  $('back').click(); $('pastB').click(); ok(d.querySelectorAll('#list article').length === 1, 'past lesson'); d.querySelectorAll('#list button')[1].click();
+  ok($('topic').value && !$('log').children.length, 'teach again'); $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => calls.length === 5 && $('judge').textContent, 'second report');
+  ok(/<previous_attempt>/.test(calls[4].p), 'compares with last time'); $('ui').click(); ok($('done').textContent === (en ? 'Giảng xong' : 'Finish lesson'), 'language switch');
+  $('ui').click(); window.result = 'PASS\n' + p.match(/<transcript>[^]*?<\/transcript>/)[0];
+} catch (e) { window.result = 'FAIL ' + e.message; }
+document.title = window.result.slice(0, 40);
+</script>

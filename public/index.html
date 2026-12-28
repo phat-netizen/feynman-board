@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<title>Bảng giảng Feynman</title>
+<meta name="claude:search" content="Bilingual (Vietnamese, English) chalkboard for the Feynman technique. Bảng phấn để học theo cách Feynman: người học vừa vẽ, vừa chỉ, vừa nói để giảng lại một chủ đề. Một học sinh AI phản ứng và hỏi lại, cuối buổi giám khảo AI chỉ ra chỗ sai, thiếu và khó hiểu. Bài cũ được giữ lại để giảng lại. Teach-back whiteboard, bảng xanh với học sinh hoạt hình.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600&family=Patrick+Hand&display=swap">
+<style>
+:root{color-scheme:light dark;--wall:light-dark(#173a30,#0f261f);--board:#204b3f;--paper:light-dark(#fff,#1d2c26);--ink:light-dark(#17211d,#e8f0ec);--soft:light-dark(#55645d,#a3b5ac);--line:light-dark(#d3dcd7,#2c3f37);--hi:#ffd84d;--bad:light-dark(#b3261e,#ff9b91)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--wall);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;display:flex;flex-direction:column}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:8px;padding:0 14px;background:#ffffff1f;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#fff;color:#17211d}
+button:disabled{opacity:.5;cursor:default}
+button.go{background:var(--hi);color:#17211d;font-weight:600}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+header{display:flex;align-items:center;gap:12px;padding:8px 16px;color:#fff}
+h1{font:28px/1.05 "Patrick Hand",cursive;margin:0;white-space:nowrap}
+#topic{flex:1;min-height:44px;background:none;border:0;border-bottom:2px dashed #ffffff66;color:#fff;font-size:18px}
+#topic::placeholder{color:#c4d6ce}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+#left{display:flex;flex-direction:column;min-height:0;padding:0 16px 12px}
+#fit{flex:1;min-height:0;display:grid;place-items:center;position:relative}
+#wrap{position:relative;background:var(--board);border:8px solid #b98a55;border-radius:6px;box-sizing:content-box}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#top{pointer-events:none}
+#hint{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#ffffffb0;font:26px/1.3 "Patrick Hand",cursive;pointer-events:none;padding:16px}
+#tools{display:flex;flex-wrap:wrap;gap:6px;padding-top:10px;align-items:center}
+.dot{width:44px;padding:0;display:grid;place-items:center}.dot i{width:20px;height:20px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #0005}
+#mic.on{background:#d92c20;color:#fff}
+#lang{min-height:44px;border-radius:8px;border:0;background:#2b5a4c;color:#fff;padding:0 8px}
+#tools .go{margin-left:auto}
+#live{color:#fff;margin:8px 0 0;min-height:1.5em;max-height:3em;overflow:hidden}
+aside{background:var(--paper);display:flex;flex-direction:column;min-height:0;padding:12px 16px}
+#stu{display:flex;gap:12px;align-items:center}
+#stu svg{width:112px;flex:none}
+#mood{font:23px/1.15 "Patrick Hand",cursive;margin:0}
+#log{flex:1;min-height:60px;overflow-y:auto;margin:10px 0;border-top:1px solid var(--line);padding-top:8px}
+#log p{margin:0 0 10px;overflow-wrap:anywhere}#log .s{font:21px/1.25 "Patrick Hand",cursive}
+#log b,.who{display:block;font:600 13px/1.4 "Be Vietnam Pro",sans-serif;color:var(--soft)}
+#note{color:var(--bad);font-size:14px;margin:0 0 8px}#note:empty{display:none}
+form{display:flex;gap:6px}form input{flex:1;min-height:44px;border:1px solid var(--soft);border-radius:8px;background:none;padding:0 10px}
+aside button{white-space:nowrap;background:light-dark(#204b3f,#2b5a4c)}
+aside label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}aside label input{width:20px;height:20px;accent-color:#2f7a63}
+.row{margin-top:8px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.h,.q,.ok{display:none}[data-m=ok] .ok,[data-m=idle] .ok,[data-m=hmm] .q,[data-m=think] .q,[data-m=ask] .q,[data-m=ask] .h{display:inline}
+.sheet{position:fixed;inset:0;overflow:auto;background:var(--paper);z-index:2}
+.sheet>div{max-width:1180px;margin:auto;padding:20px max(16px,3vw) 48px}
+.sheet .bar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.sheet .bar button{background:light-dark(#204b3f,#2b5a4c)}
+.sheet .bar .go{background:var(--hi)}
+#verdict{font:36px/1.1 "Patrick Hand",cursive;margin:0;max-width:26em}
+#cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:36px}
+#cols h2{font:27px/1.1 "Patrick Hand",cursive;margin:22px 0 8px}#cols ul{padding-left:20px;margin:0}#cols li{margin-bottom:12px;max-width:68ch}
+#cols q{font-weight:600}#cols li span{display:block}
+#cols .bad h2{color:var(--bad)}
+#shot{width:100%;border-radius:6px}
+#pens{display:contents}.ic{width:44px;padding:0;display:grid;place-items:center}.ic svg{width:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#hint{white-space:pre-line}header select{min-height:44px;border:0;border-radius:8px;background:#2b5a4c;color:#fff;padding:0 8px}
+#ring{position:absolute;border:3px dashed var(--hi);border-radius:14px;pointer-events:none;animation:ring .8s ease-in-out 4 alternate}@keyframes ring{to{transform:scale(1.05)}}
+#lab{position:absolute;background:#173a30;border:1px dashed #fff;color:#fff;font:20px "Patrick Hand",cursive;min-height:40px;width:220px;max-width:60%;padding:0 8px}
+#log span{display:block;border-radius:4px}#log span[contenteditable]{cursor:text}#log span[contenteditable]:hover{background:light-dark(#eaf1ed,#2a3d35)}
+details{margin-top:6px;font-size:14px}summary{min-height:44px;line-height:44px;cursor:pointer}textarea{width:100%;font:16px/1.45 "Be Vietnam Pro",sans-serif;color:inherit;background:none;border:1px solid var(--soft);border-radius:8px;padding:8px;resize:vertical}
+#past h2{font:36px/1.1 "Patrick Hand",cursive;margin:0;flex:1}#list article{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding:14px 0}#list article>div{flex:1 1 320px}#list strong{font:24px/1.2 "Patrick Hand",cursive;display:block}#list button{background:light-dark(#204b3f,#2b5a4c)}#list small{color:var(--soft);font-size:14px;display:block}
+@media(prefers-reduced-motion:reduce){#ring{animation:none}}
+@media(max-width:900px){html,body{height:auto;min-height:100%}main{grid-template-columns:minmax(0,1fr)}#fit{flex:none}aside{min-height:420px}#log{max-height:50vh}#cols{grid-template-columns:minmax(0,1fr);gap:0}header{flex-wrap:wrap}#topic{flex:1 1 240px}}
+</style></head><body>
+<header><h1 data-i="h1">Bảng giảng</h1><input id="topic" data-p="topic" data-a="topicA" maxlength="200">
+<select id="level" data-a="levelA"><option value="kid" data-i="kid"></option><option value="student" data-i="student" selected></option><option value="peer" data-i="peer"></option></select>
+<button id="pastB" data-i="past"></button><button id="ui" data-i="other"></button><claude-comment></claude-comment><claude-share></claude-share></header>
+<main>
+<section id="left" data-a="board">
+<div id="fit"><div id="wrap"><canvas id="cv" data-a="board"></canvas><canvas id="top" aria-hidden="true"></canvas><div id="ring" hidden></div><div id="hint" data-i="hint"></div></div></div>
+<p id="live" aria-hidden="true"></p>
+<div id="tools">
+<button id="mic" hidden></button>
+<select id="lang" data-a="micLang" hidden><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="zh">中文</option><option value="hi">हिन्दी</option></select>
+<span id="pens"></span>
+<button class="ic" data-tool="text" data-a="text"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+<button class="ic" data-tool="arrow" data-a="arrow"><svg viewBox="0 0 24 24"><path d="M4 20L20 4M10 4h10v10"/></svg></button>
+<button class="ic" data-tool="box" data-a="box"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/></svg></button>
+<button data-tool="point" id="point" data-i="point"></button>
+<button data-tool="erase" id="erase" data-i="erase"></button>
+<button class="ic" id="undo" data-a="undo"><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg></button>
+<button id="clear" data-i="clear"></button>
+<button id="done" class="go" data-i="done" disabled></button>
+</div></section>
+<aside data-a="pupil">
+<div id="stu" data-m="idle">
+<svg viewBox="0 0 120 120" role="img" data-a="pupil"><path d="M18 120q4-34 42-34t42 34z" fill="#e4572e"/><path d="M60 86q24 0 34 14l8 20H78z" fill="#c4431f"/><g class="h"><path d="M92 104L103 48" stroke="#e4572e" stroke-width="15" stroke-linecap="round"/><circle cx="105" cy="36" r="10" fill="#f0b48a"/></g><rect x="52" y="74" width="16" height="18" rx="7" fill="#d9966c"/><circle cx="60" cy="52" r="29" fill="#f0b48a"/><path d="M30 52Q26 18 60 18t30 34q-8-18-22-19-18 9-38 19z" fill="#33231c"/><g fill="#33231c"><circle cx="49" cy="55" r="3.5"/><circle cx="71" cy="55" r="3.5"/></g><g fill="none" stroke="#33231c" stroke-width="3" stroke-linecap="round"><path class="ok" d="M50 66q10 9 20 0"/><path class="q" d="M52 69q5-5 9 0t8-1M44 47l9-3M67 42l9 3"/></g></svg>
+<p id="mood" aria-live="polite"></p></div>
+<div id="log" tabindex="0" role="region" data-a="log"></div>
+<p id="note" role="status"></p>
+<form id="say"><input id="txt" data-a="say" data-p="say" autocomplete="off"><button data-i="sayB"></button></form>
+<div class="row"><label><input type="checkbox" id="auto" checked><span data-i="auto"></span></label><button id="ask" data-i="ask" disabled></button></div>
+<details><summary data-i="src"></summary><textarea id="src" rows="5" maxlength="60000" data-a="src" data-p="srcP"></textarea></details>
+</aside></main>
+<section class="sheet" id="rep" hidden data-a="result"><div>
+<p id="verdict" role="status"></p>
+<div class="bar"><button id="stop" data-i="stop"></button><button id="retry" data-i="retry"></button><button id="back" class="go" data-i="back"></button><button id="copy" data-i="copy"></button><button id="fresh" data-i="fresh"></button></div>
+<div id="cols"><div><img id="shot" data-alt="shot" alt=""><div id="recap"></div></div><div id="judge"></div></div>
+</div></section>
+<section class="sheet" id="past" hidden data-a="past"><div><div class="bar"><h2 data-i="past"></h2><button id="pastX" class="go" data-i="close"></button></div><div id="list"></div></div></section>
+<script src="strings.js"></script><script src="app.js"></script></body></html>

@@ -1,0 +1,368 @@
+{
+const $ = id => document.getElementById(id), W = 1200, H = 750, KEY = 'feynman-lesson', PAST = 'feynman-past', UI = 'feynman-ui';
+const PENS = [['white', '#ffffff'], ['yellow', '#ffd84d'], ['pink', '#ff9d9d'], ['blue', '#8fd0ff']];
+const blank = () => ({ id: Date.now(), topic: '', level: 'student', src: '', t0: Date.now(), last: 0, page: 0, strokes: [], ops: [], log: [], asked: -1, report: null });
+let S = blank();
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o?.strokes) { S = { ...blank(), ...o, t0: Date.now() - o.last }; if (!S.report?.j?.verdict) S.report = null; } } catch {}
+const stored = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+let ui = stored(UI, navigator.language?.startsWith('vi') ? 'vi' : 'en'), T = STRINGS[ui] || STRINGS.en;
+let saveT;
+const now = () => S.last = Date.now() - S.t0;
+const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 500); };
+const flush = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { note(T.noSave); } };
+addEventListener('pagehide', flush);
+const note = t => $('note').textContent = t;
+
+// ---- Board ----
+const cv = $('cv'), top = $('top'), g = cv.getContext('2d'), tg = top.getContext('2d');
+let tool = 'pen', color = 0, cur = null, trail = [], hit = null, sawPen = false;
+const live = () => S.strokes.filter(s => s.page === S.page && !s.gone);
+const FONT = '34px "Patrick Hand", cursive';
+const seg = (c, s, i) => {
+  const p = s.p, a = p[i - 2] || p[i - 1], b = p[i - 1], d = p[i];
+  c.strokeStyle = c.fillStyle = PENS[s.c][1]; c.lineWidth = 5; c.lineCap = c.lineJoin = 'round'; c.beginPath();
+  if (!b) { c.arc(d[0], d[1], 2.5, 0, 7); c.fill(); return; }
+  c.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); c.quadraticCurveTo(b[0], b[1], (b[0] + d[0]) / 2, (b[1] + d[1]) / 2); c.stroke();
+};
+const stroke = (c, s) => {
+  c.strokeStyle = c.fillStyle = PENS[s.c][1]; c.lineWidth = 5; c.lineCap = c.lineJoin = 'round';
+  if (s.tx) { c.font = FONT; c.textAlign = 'left'; c.textBaseline = 'top'; return c.fillText(s.tx, s.p[0][0], s.p[0][1]); }
+  if (s.sh) { c.beginPath(); s.p.forEach(p => c.lineTo(p[0], p[1])); return c.stroke(); }
+  s.p.forEach((_, i) => seg(c, s, i));
+  const n = s.p.length; if (n > 1) { const a = s.p[n - 2], b = s.p[n - 1]; c.beginPath(); c.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); c.lineTo(b[0], b[1]); c.stroke(); }
+};
+// The student points back: a dashed ring around the group its question is about.
+let ringG = null;
+const ring = () => {
+  const ss = live().filter(s => s.g === ringG), r = $('ring'); r.hidden = !ss.length; if (!ss.length) return;
+  const b = groupBox(ss), x = Math.max(0, b[0] - 18), y = Math.max(0, b[1] - 18), pc = (v, m) => v / m * 100 + '%';
+  Object.assign(r.style, { left: pc(x, W), top: pc(y, H), width: pc(Math.min(W, b[2] + 18) - x, W), height: pc(Math.min(H, b[3] + 18) - y, H) });
+};
+const redraw = () => {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+  g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); live().forEach(s => stroke(g, s));
+  ring(); $('hint').hidden = S.strokes.length > 0; $('undo').disabled = !S.ops.length;
+};
+const size = () => {
+  const f = $('fit'), narrow = innerWidth <= 900, w = Math.max(200, Math.min(f.clientWidth - 16, narrow ? 1e4 : (f.clientHeight - 16) * W / H));
+  $('wrap').style.width = w + 'px'; $('wrap').style.height = w * H / W + 'px';
+  for (const c of [cv, top]) { c.width = Math.round(w * devicePixelRatio); c.height = Math.round(w * H / W * devicePixelRatio); }
+  redraw();
+};
+const sizer = new ResizeObserver(size); sizer.observe($('fit'));
+const box = ps => { const x = ps.map(p => p[0]), y = ps.map(p => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)].map(Math.round); };
+const groupBox = ss => { const b = ss.map(s => s.b); return [Math.min(...b.map(k => k[0])), Math.min(...b.map(k => k[1])), Math.max(...b.map(k => k[2])), Math.max(...b.map(k => k[3]))]; };
+const inside = (p, b, pad) => p[0] > b[0] - pad && p[1] > b[1] - pad && p[0] < b[2] + pad && p[1] < b[3] + pad;
+const near = (p, s) => s.tx ? inside(p, s.b, 4) : s.p.some((b, i) => {
+  const a = s.p[i - 1] || b, dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+  const k = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy) < 16;
+});
+const pos = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * W), Math.round((e.clientY - r.top) / r.height * H)]; };
+// Strokes close in time and place form one numbered "group", so Claude can refer to them.
+const groupFor = (p, t) => {
+  const l = S.strokes.at(-1);
+  if (l && l.page === S.page && !l.gone && t - l.t1 < 1500 && inside(p, groupBox(S.strokes.filter(s => s.g === l.g)), 200)) return l.g;
+  const n = (l?.g || 0) + 1; S.log.push({ t, k: 'draw', g: n }); return n;
+};
+const shape = (k, a, b) => {
+  if (k === 'box') return [a, [b[0], a[1]], b, [a[0], b[1]], a];
+  const t = Math.atan2(b[1] - a[1], b[0] - a[0]), h = d => [Math.round(b[0] - 24 * Math.cos(t + d)), Math.round(b[1] - 24 * Math.sin(t + d))];
+  return [a, b, h(.5), b, h(-.5)];
+};
+const add = s => { s.t1 = now(); s.id = S.strokes.length; S.strokes.push(s); S.ops.push({ k: 'pen', ids: [s.id] }); };
+const label = p => {
+  const i = document.createElement('input'); i.id = 'lab'; i.maxLength = 80; i.setAttribute('aria-label', T.text);
+  i.style.left = Math.min(p[0] / W * 100, 60) + '%'; i.style.top = p[1] / H * 100 + '%'; $('wrap').append(i); i.focus();
+  let over = false;
+  const end = keep => {
+    if (over) return; over = true; const tx = i.value.trim(); i.remove(); if (!keep || !tx) return;
+    const t = now(); g.font = FONT; const w = Math.ceil(g.measureText(tx).width), q = [Math.max(0, Math.min(p[0], W - w)), Math.min(p[1], H - 40)];
+    const s = { t, page: S.page, c: color, p: [q], tx, b: [q[0], q[1], q[0] + w, q[1] + 36] }; s.g = groupFor(q, t); add(s); redraw(); save(); poke();
+  };
+  i.oninput = poke; i.onblur = () => end(true); i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); };
+};
+const eraseAt = p => { for (const s of live()) if (near(p, s)) { s.gone = true; hit.push(s.id); redraw(); } };
+const laser = () => {
+  const t = performance.now(); trail = trail.filter(p => t - p[2] < 600);
+  tg.setTransform(1, 0, 0, 1, 0, 0); tg.clearRect(0, 0, top.width, top.height); tg.setTransform(top.width / W, 0, 0, top.height / H, 0, 0);
+  for (const p of trail) { tg.globalAlpha = 1 - (t - p[2]) / 600; tg.fillStyle = '#ff4d3d'; tg.beginPath(); tg.arc(p[0], p[1], 9, 0, 7); tg.fill(); }
+  if (trail.length) requestAnimationFrame(laser);
+};
+const shine = p => { trail.push([...p, performance.now()]); if (trail.length === 1) requestAnimationFrame(laser); };
+cv.onpointerdown = e => {
+  if (e.pointerType === 'pen') sawPen = true;
+  if (cur || e.button || !e.isPrimary || (sawPen && e.pointerType === 'touch')) return;
+  const p = pos(e), t = now(); poke();
+  if (tool === 'text') { e.preventDefault(); $('lab') ? $('lab').blur() : label(p); return; }
+  cv.setPointerCapture(e.pointerId);
+  cur = { t, page: S.page, c: color, p: [p], tool };
+  if (tool === 'erase') { hit = []; eraseAt(p); } else if (tool === 'point') shine(p);
+  else if (tool === 'arrow' || tool === 'box') return;
+  else { cur.g = groupFor(p, t); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); seg(g, cur, 0); $('hint').hidden = true; }
+};
+cv.onpointermove = e => {
+  if (!cur) return; poke();
+  for (const v of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
+    const p = pos(v), l = cur.p.at(-1);
+    if (cur.tool === 'arrow' || cur.tool === 'box') { cur.p[1] = p; tg.setTransform(1, 0, 0, 1, 0, 0); tg.clearRect(0, 0, top.width, top.height); tg.setTransform(top.width / W, 0, 0, top.height / H, 0, 0); tg.globalAlpha = 1; stroke(tg, { sh: 1, c: cur.c, p: shape(cur.tool, cur.p[0], p) }); continue; } if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 2) continue;
+    cur.p.push(p);
+    if (cur.tool === 'erase') eraseAt(p); else if (cur.tool === 'point') shine(p); else seg(g, cur, cur.p.length - 1);
+  }
+};
+cv.onpointerup = cv.onpointercancel = () => {
+  if (!cur) return; const { tool: k, ...s } = cur, t = now(); cur = null; s.b = box(s.p);
+  if (k === 'erase') { if (hit.length) { S.ops.push({ k, ids: hit }); wiped(hit); } }
+  else if (k === 'point') {
+    const gs = [...new Set(live().map(x => x.g))].filter(n => { const b = groupBox(live().filter(x => x.g === n)); return s.p.some(p => inside(p, b, 25)); });
+    S.log.push({ t: s.t, k, gs, b: s.b });
+  } else if (k === 'arrow' || k === 'box') {
+    tg.setTransform(1, 0, 0, 1, 0, 0); tg.clearRect(0, 0, top.width, top.height); const [a, b] = s.p;
+    if (b && Math.hypot(a[0] - b[0], a[1] - b[1]) > 12) { s.g = groupFor(a, s.t); s.p = shape(k, a, b); s.b = box(s.p); s.sh = k; add(s); }
+  } else add(s);
+  redraw(); save(); poke();
+};
+const wiped = ids => S.log.push({ t: now(), k: 'erase', gs: [...new Set(ids.map(i => S.strokes[i].g))] });
+const undo = () => {
+  const o = S.ops.pop(); if (!o || cur) return;
+  if (o.k === 'clear') { S.page--; S.log.push({ t: now(), k: 'unclear' }); }
+  else { for (const i of o.ids) S.strokes[i].gone = o.k === 'pen'; if (o.k === 'pen') wiped(o.ids); else S.log.push({ t: now(), k: 'restore', gs: [...new Set(o.ids.map(i => S.strokes[i].g))] }); }
+  redraw(); save();
+};
+$('undo').onclick = undo;
+$('clear').onclick = () => { if (!live().length) return; S.page++; S.ops.push({ k: 'clear' }); S.log.push({ t: now(), k: 'clear' }); redraw(); save(); };
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(e.target.tagName) && !e.target.isContentEditable && $('rep').hidden && $('past').hidden) { e.preventDefault(); undo(); } });
+$('pens').innerHTML = PENS.map(([, c], i) => `<button class="dot" data-c="${i}"><i style="--c:${c}"></i></button>`).join('');
+const pick = (t, c = color) => {
+  tool = t; color = c;
+  for (const b of document.querySelectorAll('[data-c]')) b.setAttribute('aria-pressed', +b.dataset.c === c);
+  for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === t);
+  cv.style.cursor = t === 'text' ? 'text' : 'crosshair';
+};
+$('tools').addEventListener('click', e => { const b = e.target.closest('[data-c],[data-tool]'); if (b) b.dataset.tool ? pick(b.dataset.tool === tool ? 'pen' : b.dataset.tool) : pick(/text|arrow|box/.test(tool) ? tool : 'pen', +b.dataset.c); });
+pick('pen');
+
+// ---- The transcript Claude reads ----
+const mmss = t => new Date(t).toISOString().slice(t >= 36e5 ? 11 : 14, 19);
+const names = gs => gs.length ? 'group ' + gs.join(', ') : 'an empty area';
+const line = e => {
+  if (e.k === 'say') return `TEACHER says: "${e.text}"`;
+  if (e.k === 'stu') return `STUDENT (${e.m})${e.g ? ` pointing at group ${e.g}` : ''}: "${e.text}"`;
+  if (e.k === 'point') return `points at ${names(e.gs)} (x ${e.b[0]}-${e.b[2]}, y ${e.b[1]}-${e.b[3]})`;
+  if (e.k === 'erase') return `erases strokes of ${names(e.gs)}`;
+  if (e.k === 'restore') return `restores strokes of ${names(e.gs)}`;
+  if (e.k === 'clear') return 'turns to a new, empty board';
+  if (e.k === 'unclear') return 'returns to the previous board';
+  const ss = S.strokes.filter(s => s.g === e.g); if (!ss.length) return '';
+  const b = groupBox(ss), parts = ss.slice(0, 8).map(s => s.tx ? `text "${s.tx}"` : s.sh === 'box' ? 'box' : s.sh ? `arrow (${s.p[0]})→(${s.p[1]})` : `stroke (${s.p[0]})→(${s.p.at(-1)})`).join(', ');
+  return `draws group ${e.g} on board ${ss[0].page + 1} in ${PENS[ss[0].c][0]}, x ${b[0]}-${b[2]}, y ${b[1]}-${b[3]}, in this order: ${parts}${ss.length > 8 ? `, and ${ss.length - 8} more strokes` : ''}`;
+};
+const script = (from = -1) => {
+  let cut = false;
+  return [...S.log].sort((a, b) => a.t - b.t).map(e => {
+    const l = line(e); if (!l) return ''; const mark = from >= 0 && !cut && e.t > from; if (mark) cut = true;
+    return (mark ? '--- NEW PART ---\n' : '') + mmss(e.t) + ' ' + l + '\n';
+  }).join('');
+};
+const picture = page => new Promise(ok => {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), ss = S.strokes.filter(s => s.page === page && !s.gone); c.width = W; c.height = H;
+  x.fillStyle = '#204b3f'; x.fillRect(0, 0, W, H); ss.forEach(s => stroke(x, s));
+  x.font = '600 18px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (const n of new Set(ss.map(s => s.g))) {
+    const b = groupBox(ss.filter(s => s.g === n)), px = Math.max(14, b[0] - 14), py = Math.max(14, b[1] - 14);
+    x.fillStyle = '#d92c20'; x.beginPath(); x.arc(px, py, 13, 0, 7); x.fill(); x.fillStyle = '#fff'; x.fillText(n, px, py + 1);
+  }
+  c.toBlob(ok, 'image/png');
+});
+const ABOUT = `The board is ${W}x${H} with the origin at the top left. The numbers in red circles on the image are group numbers in drawing order; the teacher did not draw those circles. Speech was transcribed by a machine, so it can contain misheard words and mangled technical terms: read them by context and never treat a transcription slip as the teacher's mistake.`;
+const lesson = from => `Topic: ${S.topic || '(not given)'}\n${ABOUT}\n\n<transcript>\n${script(from)}</transcript>`;
+const LEVEL = { kid: 'a curious 12-year-old', student: 'a bright first-year university student', peer: 'a smart professional from an unrelated field' };
+const STUDENT = () => `You play ${LEVEL[S.level] || LEVEL.student} who knows NOTHING about this topic and is listening to a lesson. You know only everyday life and exactly what the transcript and the board image contain.
+- Never use expert knowledge you happen to have. If the teacher says something you suspect is wrong by the textbook, do not correct it and do not hint at it: understand it exactly as it was taught.
+- Notice: words nobody explained, skipped steps, an "it" or "this" with no clear referent, speech that contradicts the drawing or something taught earlier, a drawing order that is hard to follow.
+- Do not ask again about something already answered. Speak the teacher's language, casually, as a classmate (in Vietnamese: "mình" and "bạn"). No polite praise.`;
+
+// ---- Student ----
+const cap = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+let sample = null, canSee = 0, busy = null, idle, lastAsk = 0;
+const DEAD = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'];
+const why = e => {
+  if (DEAD.includes(e?.code)) { sample = null; ready(); return T.err.dead; }
+  return (T.err[e?.code] || T.err.other) + (e?.detail ? ` (${e.detail})` : '');
+};
+const ready = () => { $('ask').disabled = $('done').disabled = $('retry').disabled = !sample; };
+const mood = (m, t) => { $('stu').dataset.m = m; $('mood').textContent = t; };
+const addLine = e => {
+  if (e.k !== 'say' && e.k !== 'stu') return; const p = document.createElement('p'), b = document.createElement('b'), s = document.createElement('span');
+  p.className = e.k === 'stu' ? 's' : ''; b.textContent = (e.k === 'stu' ? T.pupil : T.you) + ' ' + mmss(e.t); s.textContent = e.text; p.append(b, s); $('log').append(p); $('log').scrollTop = 1e9;
+  if (e.k !== 'say') return;
+  s.contentEditable = 'true'; s.title = T.fix; s.setAttribute('role', 'textbox'); s.setAttribute('aria-label', T.fix); s.oninput = poke;
+  s.onkeydown = v => { if (v.key === 'Enter') { v.preventDefault(); s.blur(); } };
+  s.onblur = () => { const t = s.textContent.trim(); if (t) e.text = t; else { S.log = S.log.filter(x => x !== e); p.remove(); } s.textContent = t; save(); };
+};
+const speak = (text, t = now()) => { text = text.trim(); if (!text) return; const e = { t, k: 'say', text }; S.log.push(e); addLine(e); save(); poke(); };
+const fresh = () => S.log.reduce((n, e) => n + (e.k === 'say' && e.t > S.asked ? e.text.length : 0), 0);
+// Unprompted reactions: only after a pause, only with new speech, at most one per GAP ms.
+let GAP = 15000;
+const poke = () => {
+  clearTimeout(idle);
+  idle = setTimeout(() => { if ($('auto').checked && sample && !busy && !cur && $('rep').hidden && $('past').hidden && fresh() >= 40) ask(); }, Math.max(2500, lastAsk + GAP - Date.now()));
+};
+const ask = async () => {
+  if (!sample || busy) return; if (!S.log.length) return note(T.teachFirst);
+  const ctl = busy = new AbortController(), from = S.asked, until = now(), lesson0 = S; $('ask').disabled = true; note(''); ringG = null; ring(); mood('think', T.thinking);
+  try {
+    const images = canSee ? [await picture(S.page)] : undefined;
+    const r = await sample.json(`${STUDENT()}\n\n${lesson(from)}\n\nReact to the NEW PART the way you would in class. Reply with only this JSON:\n{"mood":"ok"|"hmm"|"ask","text":"one short sentence, at most 25 words","group":number or null}\n"ok": you follow; say briefly what you just understood, in your own words. "hmm": something feels off; say exactly what. "ask": you cannot follow further without an answer; ask exactly one question.\n"group": the group number on the board your sentence is about, or null.`, { images, signal: ctl.signal, cache: false, effort: 'low' });
+    if (S !== lesson0) return;
+    const m = ['ok', 'hmm', 'ask'].includes(r?.mood) ? r.mood : 'hmm', text = String(r?.text || '').trim(); if (!text) throw {};
+    const e = { t: now(), k: 'stu', m, text }; if (S.strokes.some(s => s.g === r.group)) e.g = r.group;
+    S.asked = until; S.log.push(e); addLine(e); mood(m, text); ringG = m === 'ok' ? null : e.g; ring(); save();
+  } catch (e) {
+    if (S === lesson0) mood('idle', T.listening);
+    if (e?.code !== 'cancelled') { note(why(e)); if (e?.code === 'rate_limited') $('auto').checked = false; }
+  } finally { busy = null; lastAsk = Date.now(); ready(); poke(); }
+};
+$('ask').onclick = ask;
+$('say').onsubmit = e => { e.preventDefault(); speak($('txt').value); $('txt').value = ''; };
+$('txt').oninput = poke;
+for (const k of ['topic', 'level', 'src']) $(k).oninput = () => { S[k] = $(k).value; save(); };
+const fields = () => { for (const k of ['topic', 'level', 'src']) $(k).value = S[k]; };
+
+// ---- Mic ----
+let mic = null, micState = 'idle', phraseAt = null;
+$('mic').onclick = () => {
+  if (micState !== 'idle') return mic.stop().catch(() => {});
+  note(''); mic.start({ language: $('lang').value }).catch(e => note(T.micErr[e?.code] || ''));
+};
+cap('dictation').then(d => {
+  if (!(mic = d)) return; $('mic').hidden = $('lang').hidden = false;
+  d.onPartial(({ text }) => { if (text && phraseAt === null) phraseAt = now(); $('live').textContent = text.slice(-160); if (text) poke(); });
+  d.onFinal(({ text }) => { speak(text, phraseAt ?? now()); phraseAt = null; $('live').textContent = ''; });
+  d.onState(({ state, reason }) => {
+    micState = state; $('mic').className = state === 'listening' ? 'on' : ''; $('lang').disabled = state !== 'idle';
+    $('mic').textContent = T.mic[state];
+    if (state === 'idle') { phraseAt = null; $('live').textContent = ''; if (T.micErr[reason]) note(T.micErr[reason]); }
+  });
+});
+cap('sample').then(async s => {
+  if (!s) return note(T.noClaude);
+  canSee = (await s.limits().catch(() => null))?.images?.maxCount || 0; sample = s; GAP = s.gap || GAP; ready(); poke();
+});
+ready();
+
+// ---- Examiner ----
+const el = (tag, text, ...kids) => { const n = document.createElement(tag); if (text) n.textContent = text; n.append(...kids); return n; };
+const arr = v => Array.isArray(v) ? v.filter(Boolean) : [];
+const str = v => typeof v === 'string' ? v : '';
+const block = (into, title, items, cls) => { if (!items.length) return; const d = el('div', '', el('h2', title), el('ul', '', ...items)); d.className = cls || ''; $(into).append(d); };
+const item = (q, ...rest) => el('li', '', ...(str(q) ? [el('q', q)] : []), ...rest.filter(str).map(t => el('span', t)));
+const past = () => stored(PAST, []);
+const keep = l => { try { localStorage.setItem(PAST, JSON.stringify(l.slice(0, 50))); } catch { note(T.noSave); } };
+const show = async (rep = S.report, old = false) => {
+  const { r, j } = rep || {}; $('recap').replaceChildren(); $('judge').replaceChildren(); $('shot').hidden = old;
+  if (!old) { const was = $('shot').src, page = live().length || !S.page ? S.page : S.page - 1; $('shot').src = URL.createObjectURL(await picture(page)); if (was) URL.revokeObjectURL(was); }
+  if (r) { block('recap', T.understood, arr(r.understood).map(t => el('li', str(t)))); block('recap', T.unclear, arr(r.unclear).map(t => el('li', str(t)))); }
+  if (!j) return;
+  $('verdict').textContent = str(j.verdict);
+  block('judge', T.progress, arr(j.progress).map(t => el('li', str(t))));
+  block('judge', T.wrong, arr(j.wrong).map(x => item(x.quote, x.why, x.correct && T.right + x.correct)), 'bad');
+  block('judge', T.missing, arr(j.missing).map(x => item('', x.point, x.why)));
+  block('judge', T.confusing, arr(j.confusing).map(x => item(x.quote, x.why, x.try && T.tryIt + x.try)));
+  block('judge', T.delivery, arr(j.delivery).map(t => el('li', str(t))));
+  block('judge', T.solid, arr(j.solid).map(t => el('li', str(t))));
+  block('judge', T.reteach, arr(j.reteach).map(t => el('li', str(t))));
+  $('judge').append(el('p', T.caveat));
+};
+let grading = null, viewing = null;
+const buttons = on => { $('stop').hidden = !on; for (const b of ['retry', 'back', 'copy', 'fresh']) $(b).hidden = on || (!!viewing && b === 'retry'); $('copy').disabled = !(viewing || S.report)?.j; ready(); };
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const grade = async () => {
+  if (!sample || grading) return;
+  const ctl = grading = new AbortController(), mine = S; viewing = null; busy?.abort(); clearTimeout(idle);
+  $('rep').hidden = false; $('rep').scrollTop = 0; buttons(true); $('verdict').textContent = T.recapping;
+  try {
+    if (micState !== 'idle') await mic.stop().catch(() => {});
+    S.report = null; await show();
+    if (!S.log.some(e => e.k === 'say')) { $('verdict').textContent = T.noWords; return; }
+    const pages = [...new Set(S.strokes.filter(s => !s.gone).map(s => s.page))].slice(-canSee || Infinity);
+    const images = canSee && pages.length ? await Promise.all(pages.map(picture)) : undefined;
+    const text = lesson() + (images ? `\n\nThe attached images show how these boards looked at the end: ${pages.map(p => p + 1).join(', ')}.` : '\n\nThere is no image; rely on the stroke descriptions.');
+    const r = await sample.json(`${STUDENT()}\n\n${text}\n\nThe lesson is over. Write it back exactly as you understood it, even where it felt odd. Reply with only this JSON:\n{"understood":["one sentence per idea, in lesson order"],"unclear":["what is still vague; may be empty"]}`, { images, signal: ctl.signal });
+    S.report = { r }; await show(); $('verdict').textContent = T.judging;
+    const last = S.topic.trim() && past().find(p => p.id !== S.id && same(p.topic, S.topic));
+    const j = await sample.json(`You are an examiner with deep expertise in the topic, helping someone who learns by the Feynman technique: they just taught what they know to a student who knew nothing. The original transcript is the main evidence. What the student understood is only a secondary clue, because a student can silently repair the teacher's mistakes.
+
+${text}
+
+<student_understood>
+${JSON.stringify(r)}
+</student_understood>${S.src.trim() ? `
+
+<reference>
+${S.src}
+</reference>
+The reference is the teacher's own source. Check the lesson against it first, and say so if the reference itself looks wrong.` : ''}${last ? `
+
+<previous_attempt>
+${JSON.stringify({ wrong: last.j.wrong, missing: last.j.missing, confusing: last.j.confusing })}
+</previous_attempt>
+This is a repeat of an earlier lesson. In "progress", say which of those problems are fixed and which remain.` : ''}
+
+Sort what you find:
+- "wrong": the teacher said or drew something factually wrong. Quote it word for word (or name the group), explain, give the correct idea. Only when you are sure; if a transcription slip could explain it, leave it out.
+- "missing": a core idea whose absence leaves the lesson unsupported. Nothing beyond the scope of the topic.
+- "confusing": correct, but the student misunderstood it or had to ask. Offer a concrete wording or example.
+- "delivery": drawing order, pointing, and whether speech matched the drawing, based on the timestamps.
+- "solid": taught correctly and clearly. "reteach": 1 to 3 parts worth teaching again, each with a self-check question.
+Use empty arrays when there is nothing worth saying; do not invent faults, no polite praise. Write in the teacher's language and address them directly (in Vietnamese: "bạn"). Reply with only this JSON:
+{"verdict":"one sentence, at most 25 words",${last ? '"progress":[""],' : ''}"wrong":[{"quote":"","why":"","correct":""}],"missing":[{"point":"","why":""}],"confusing":[{"quote":"","why":"","try":""}],"delivery":[""],"solid":[""],"reteach":[""]}`, { images, signal: ctl.signal, modelTier: 'complex' });
+    if (!str(j?.verdict)) throw {}; if (!last) delete j.progress;
+    S.report = { r, j }; await show();
+    keep([{ id: S.id, date: Date.now(), topic: S.topic, level: S.level, src: S.src, r, j }, ...past().filter(p => p.id !== S.id)]);
+  } catch (e) { $('verdict').textContent = e?.code === 'cancelled' ? T.stopped : why(e); }
+  finally { grading = null; if (S === mine) save(); buttons(false); }
+};
+$('done').onclick = $('retry').onclick = grade;
+$('stop').onclick = () => grading?.abort();
+$('back').onclick = () => { $('rep').hidden = true; viewing = null; };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText([(viewing || S).topic, $('verdict').textContent, $('judge').innerText, $('recap').innerText].join('\n\n')); $('copy').textContent = T.copied; } catch { $('copy').textContent = T.noCopy; }
+  setTimeout(() => $('copy').textContent = T.copy, 1500);
+};
+// Two presses to drop an ungraded lesson; a graded one is already kept in past lessons.
+const start = (b, text, from) => {
+  if (S.log.length && !S.report?.j && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = T.sure; setTimeout(() => { delete b.dataset.sure; b.textContent = text; }, 3000); return; }
+  busy?.abort(); if (micState !== 'idle') mic.stop().catch(() => {});
+  S = { ...blank(), ...(from && { topic: from.topic, level: from.level, src: from.src }) }; viewing = ringG = null; flush(); fields(); $('log').replaceChildren();
+  $('rep').hidden = $('past').hidden = true; note(''); mood('idle', T.ready); redraw(); if (!from) $('topic').focus();
+};
+$('fresh').onclick = () => start($('fresh'), T.fresh);
+
+// ---- Past lessons ----
+const listPast = () => {
+  const l = past(); $('list').replaceChildren(...(l.length ? l.map(p => {
+    const b = (t, f) => { const n = el('button', t); n.onclick = () => f(n); return n; }, n = k => arr(p.j[k]).length;
+    return el('article', '', el('div', '', el('strong', p.topic || T.untitled), el('small', new Date(p.date).toLocaleDateString(ui) + ' · ' + T.counts(n('wrong'), n('missing'), n('confusing'))), str(p.j.verdict)),
+      b(T.view, () => { viewing = p; $('past').hidden = true; $('rep').hidden = false; $('rep').scrollTop = 0; buttons(false); show(p, true); }),
+      b(T.again, n => start(n, T.again, p)), b(T.del, () => { keep(past().filter(x => x.id !== p.id)); listPast(); }));
+  }) : [el('p', T.noPast)]));
+};
+$('pastB').onclick = () => { listPast(); $('past').hidden = false; $('pastX').focus(); };
+$('pastX').onclick = () => { $('past').hidden = true; };
+
+// ---- Language ----
+const paint = () => {
+  T = STRINGS[ui] || STRINGS.en; document.documentElement.lang = ui;
+  for (const e of document.querySelectorAll('[data-i]')) e.textContent = T[e.dataset.i];
+  for (const e of document.querySelectorAll('[data-a]')) { e.setAttribute('aria-label', T[e.dataset.a]); if (e.tagName === 'BUTTON') e.title = T[e.dataset.a]; }
+  for (const e of document.querySelectorAll('[data-p]')) e.placeholder = T[e.dataset.p];
+  document.querySelectorAll('[data-c]').forEach((b, i) => { b.title = T.pens[i]; b.setAttribute('aria-label', T.pens[i]); });
+  $('shot').alt = T.shot; $('mic').textContent = T.mic[micState]; $('log').replaceChildren(); S.log.forEach(addLine);
+  const last = S.log.findLast(e => e.k === 'stu'); last ? mood(['ok', 'hmm', 'ask'].includes(last.m) ? last.m : 'idle', last.text) : mood('idle', T.ready);
+};
+$('ui').onclick = () => { ui = ui === 'vi' ? 'en' : 'vi'; try { localStorage.setItem(UI, JSON.stringify(ui)); } catch {} if (micState === 'idle') $('lang').value = ui; paint(); };
+$('lang').value = ui; fields(); paint();
+document.fonts?.load(FONT, 'Aạ').then(redraw).catch(() => {});
+if (S.report?.j) { $('rep').hidden = false; buttons(false); show(); }
+}

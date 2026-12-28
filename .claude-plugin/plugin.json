@@ -1,0 +1,8 @@
+{
+  "name": "feynman-board",
+  "version": "1.0.0",
+  "description": "Learn by teaching: draw, point and talk on a chalkboard while Claude plays the student, then the examiner.",
+  "license": "MIT",
+  "keywords": ["feynman", "learning", "whiteboard", "teach-back"],
+  "mcpServers": { "board": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/server.mjs", "--mcp"] } }
+}
