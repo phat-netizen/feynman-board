@@ -20,19 +20,19 @@ Learn by teaching. You draw, point and talk on a chalkboard. Claude plays a stud
 
 The interface is in English and Vietnamese. You can teach in any language Claude speaks.
 
-## Run it
+## Try it now
 
-You need [Node.js](https://nodejs.org) 20 or later and [Claude Code](https://claude.com/claude-code), signed in. There is nothing else to install.
+**[Open the board](https://phat-netizen.github.io/feynman-board/)** in your browser. There is nothing to install and no account to make. Press "See an example" to watch a lesson, then teach your own. On this page the student only listens: when you finish, copy the lesson into Claude, ChatGPT, Gemini or another AI, and it grades you there.
 
-### As an app
+## Get a student who answers back
+
+You need [Node.js](https://nodejs.org) 20 or later and [Claude Code](https://claude.com/claude-code), signed in. Then one command starts the full board:
 
 ```sh
-git clone https://github.com/phat-netizen/feynman-board
-cd feynman-board
-node server.mjs
+npx github:phat-netizen/feynman-board
 ```
 
-The board opens at `http://127.0.0.1:4747`. Use Chrome or Edge for the microphone; in other browsers, type instead. From the browser menu you can install the page as an app with its own window.
+It opens at `http://127.0.0.1:4747`. Use Chrome or Edge for the microphone; in other browsers, type instead. From the browser menu you can install the page as an app with its own window.
 
 ### In Claude Code, as a plugin
 
@@ -45,12 +45,12 @@ Then say "let me teach you something" or run `/feynman-board:feynman`. The Claud
 
 ### In Claude Desktop or another MCP client
 
-Add this to the client's MCP configuration, with the real path:
+Add this to the client's MCP configuration:
 
 ```json
 {
   "mcpServers": {
-    "feynman-board": { "command": "node", "args": ["/path/to/feynman-board/server.mjs", "--mcp"] }
+    "feynman-board": { "command": "npx", "args": ["-y", "github:phat-netizen/feynman-board", "--mcp"] }
   }
 }
 ```
@@ -71,6 +71,7 @@ Over MCP, the model you are chatting with plays both parts.
 
 - Your lesson text and pictures of the board go to Claude under your own account and count toward your usage. While "React on pauses" is on, each pause after new speech sends a request.
 - In the app, speech recognition is the browser's own. Chrome and Edge send the audio to Google or Microsoft to transcribe it.
+- The web page has no server behind it. Nothing you teach there leaves your browser until you copy it, apart from the microphone audio described above.
 - Lessons and reports stay in your browser's storage. The server listens on this machine only and refuses requests from other websites.
 - The examiner is an AI and can be wrong. Check what matters.
 
@@ -80,6 +81,7 @@ Over MCP, the model you are chatting with plays both parts.
 
 ```sh
 npm test                       # server and MCP
+node server.mjs --build site   # the plain web page, for any static host
 python -m http.server 8791     # then open http://localhost:8791/test/ui.html for the page
 ```
 

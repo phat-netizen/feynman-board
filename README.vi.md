@@ -18,16 +18,16 @@ Học bằng cách giảng lại. Bạn vẽ, chỉ và nói trên bảng phấn
 - **Biết nói.** Nếu trình duyệt có giọng đọc cho ngôn ngữ bài giảng, học sinh có thể hỏi thành tiếng để bạn không phải rời mắt khỏi bảng.
 - **Dùng tài liệu của bạn.** Dán ghi chú vào để giám khảo đối chiếu.
 
-## Cách chạy
+## Dùng thử ngay
 
-Cần [Node.js](https://nodejs.org) 20 trở lên và [Claude Code](https://claude.com/claude-code) đã đăng nhập. Không phải cài thêm gì.
+**[Mở bảng giảng](https://phat-netizen.github.io/feynman-board/)** trong trình duyệt, không cần cài gì hay tạo tài khoản. Bấm "Xem bài mẫu" để xem một buổi giảng, rồi tự giảng bài của bạn. Ở trang này học sinh chỉ ngồi nghe: giảng xong, bạn chép bài sang Claude, ChatGPT, Gemini hoặc AI khác để được chấm.
 
-### Chạy như một app
+## Để học sinh biết hỏi lại
+
+Cần [Node.js](https://nodejs.org) 20 trở lên và [Claude Code](https://claude.com/claude-code) đã đăng nhập. Sau đó chỉ cần một lệnh:
 
 ```sh
-git clone https://github.com/phat-netizen/feynman-board
-cd feynman-board
-node server.mjs
+npx github:phat-netizen/feynman-board
 ```
 
 Bảng mở ở `http://127.0.0.1:4747`. Muốn dùng mic thì mở bằng Chrome hoặc Edge, trình duyệt khác thì gõ chữ. Trong menu trình duyệt có mục cài trang thành app có cửa sổ riêng.
@@ -43,12 +43,12 @@ Sau đó nói "để tôi giảng lại cho nghe" hoặc gõ `/feynman-board:fey
 
 ### Claude Desktop hoặc ứng dụng MCP khác
 
-Thêm đoạn này vào cấu hình MCP, thay bằng đường dẫn thật:
+Thêm đoạn này vào cấu hình MCP:
 
 ```json
 {
   "mcpServers": {
-    "feynman-board": { "command": "node", "args": ["/path/to/feynman-board/server.mjs", "--mcp"] }
+    "feynman-board": { "command": "npx", "args": ["-y", "github:phat-netizen/feynman-board", "--mcp"] }
   }
 }
 ```
@@ -59,6 +59,7 @@ Rồi bảo Claude mở bảng.
 
 - Lời giảng và ảnh bảng được gửi tới Claude bằng tài khoản của bạn và tính vào hạn mức. Khi bật "Tự phản ứng", mỗi lần bạn dừng sau khi nói thêm là một lượt gọi.
 - Trong app, trình duyệt tự nhận giọng nói. Chrome và Edge gửi âm thanh tới Google hoặc Microsoft để chép thành chữ.
+- Bản web không có máy chủ đứng sau. Ngoài âm thanh mic nói ở trên, bài giảng chỉ rời trình duyệt khi bạn tự chép đi.
 - Bài giảng và báo cáo nằm trong bộ nhớ trình duyệt. Server chỉ nghe trên máy bạn và từ chối yêu cầu từ trang web khác.
 - Giám khảo là AI và có thể nhầm. Điều gì quan trọng thì hãy kiểm tra lại.
 

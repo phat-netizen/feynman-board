@@ -9,7 +9,7 @@ let ui = stored(UI, navigator.language?.startsWith('vi') ? 'vi' : 'en'), T = STR
 let saveT;
 const now = () => S.last = Date.now() - S.t0;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 500); };
-const flush = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { note(T.noSave); } };
+const flush = () => { if (!S.demo) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { note(T.noSave); } };
 addEventListener('pagehide', flush);
 const note = t => $('note').textContent = t;
 
@@ -41,7 +41,7 @@ const ring = () => {
 const redraw = () => {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
   g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); live().forEach(s => stroke(g, s));
-  ring(); $('hint').hidden = S.strokes.length > 0; $('undo').disabled = !S.ops.length;
+  ring(); $('hint').hidden = S.strokes.length > 0; $('demo').hidden = S.strokes.length + S.log.length > 0; $('undo').disabled = !S.ops.length;
 };
 const size = () => {
   const f = $('left'), rest = $('tools').offsetHeight + $('live').offsetHeight + 60;
@@ -111,7 +111,7 @@ cv.onpointerdown = e => {
   cur = { t, page: S.page, c: color, p: [p], tool };
   if (tool === 'erase') { hit = []; eraseAt(p); } else if (tool === 'point') shine(p);
   else if (tool === 'arrow' || tool === 'box') return;
-  else { cur.g = groupFor(p, t); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); seg(g, cur, 0); $('hint').hidden = true; }
+  else { cur.g = groupFor(p, t); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); seg(g, cur, 0); $('hint').hidden = $('demo').hidden = true; }
 };
 cv.onpointermove = e => {
   if (!cur) return; poke();
@@ -202,7 +202,8 @@ const why = e => {
   if (DEAD.includes(e?.code)) { sample = null; ready(); return T.err.dead; }
   return (T.err[e?.code] || T.err.other) + (e?.detail ? ` (${e.detail})` : '');
 };
-const ready = () => { $('ask').disabled = $('done').disabled = $('retry').disabled = !sample; };
+let settled = false;
+const ready = () => { $('ask').disabled = $('retry').disabled = !sample; $('done').disabled = !settled; };
 const mood = (m, t) => { $('stu').dataset.m = m; $('mood').textContent = t; };
 const addLine = e => {
   if (e.k !== 'say' && e.k !== 'stu') return; const p = document.createElement('p'), b = document.createElement('time'), s = document.createElement('span'), n = document.createElement('i');
@@ -274,7 +275,7 @@ cap('dictation').then(d => {
   });
 });
 cap('sample').then(async s => {
-  if (!s) return note(T.noClaude);
+  settled = true; if (!s) { ready(); $('react').hidden = true; if (!S.log.length) mood('idle', hello()); return; }
   canSee = (await s.limits().catch(() => null))?.images?.maxCount || 0; sample = s; GAP = s.gap || GAP; ready(); poke();
 });
 ready();
@@ -342,29 +343,16 @@ const show = async (rep = S.report, old = false) => {
   $('judge').append(el('p', T.caveat));
 };
 let grading = null, viewing = null;
-const buttons = on => { $('stop').hidden = !on; for (const b of ['retry', 'back', 'copy', 'fresh']) $(b).hidden = on || (!!viewing && b === 'retry'); $('copy').disabled = !(viewing || S.report)?.j; ready(); };
+const buttons = on => { $('stop').hidden = !on; for (const b of ['retry', 'back', 'copy', 'fresh']) $(b).hidden = on || (b === 'retry' && (!!viewing || S.demo || !sample)); $('copy').hidden ||= !(viewing || S.report)?.j; $('hand').hidden = on || !!viewing || !!S.report?.j || !S.log.some(e => e.k === 'say'); $('demoNote').hidden = !S.demo || !!viewing; $('copy').disabled = !(viewing || S.report)?.j; ready(); };
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-const grade = async () => {
-  if (!sample || grading) return;
-  const ctl = grading = new AbortController(), mine = S; viewing = null; busy?.abort(); clearTimeout(idle);
-  $('rep').hidden = false; $('rep').scrollTop = 0; buttons(true); $('verdict').textContent = T.recapping;
-  try {
-    if (micState !== 'idle') await mic.stop().catch(() => {});
-    S.report = null; await show();
-    if (!S.log.some(e => e.k === 'say')) { $('verdict').textContent = T.noWords; return; }
-    const pages = [...new Set(S.strokes.filter(s => !s.gone).map(s => s.page))].slice(-canSee || Infinity);
-    const images = canSee && pages.length ? await Promise.all(pages.map(picture)) : undefined;
-    const text = lesson() + (images ? `\n\nThe attached images show how these boards looked at the end: ${pages.map(p => p + 1).join(', ')}.` : '\n\nThere is no image; rely on the stroke descriptions.');
-    const r = await sample.json(`${STUDENT()}\n\n${text}\n\nThe lesson is over. Write it back exactly as you understood it, even where it felt odd. Reply with only this JSON:\n{"understood":["one sentence per idea, in lesson order"],"unclear":["what is still vague; may be empty"]}`, { images, signal: ctl.signal });
-    S.report = { r }; await show(); $('verdict').textContent = T.judging;
-    const last = S.topic.trim() && past().find(p => p.id !== S.id && !p.focus && same(p.topic, S.topic));
-    const j = await sample.json(`You are an examiner with deep expertise in the topic, helping someone who learns by the Feynman technique: they just taught what they know to a student who knew nothing. The original transcript is the main evidence. What the student understood is only a secondary clue, because a student can silently repair the teacher's mistakes.
+const previous = () => S.topic.trim() && past().find(p => p.id !== S.id && !p.focus && same(p.topic, S.topic));
+const examiner = (text, r, last) => `You are an examiner with deep expertise in the topic, helping someone who learns by the Feynman technique: they just taught what they know to a student who knew nothing. The original transcript is the main evidence. What the student understood is only a secondary clue, because a student can silently repair the teacher's mistakes.
 
-${text}
+${text}${r ? `
 
 <student_understood>
 ${JSON.stringify(r)}
-</student_understood>${S.src.trim() ? `
+</student_understood>` : ''}${S.src.trim() ? `
 
 <reference>
 ${S.src}
@@ -384,7 +372,37 @@ Sort what you find:
 - "confusing": correct, but the student misunderstood it or had to ask. Offer a concrete wording or example.
 - "delivery": drawing order, pointing, and whether speech matched the drawing, based on the timestamps.
 - "solid": taught correctly and clearly. "reteach": 1 to 3 parts worth teaching again, each with a self-check question.
-Use empty arrays when there is nothing worth saying; do not invent faults, no polite praise. Write in the teacher's language and address them directly (in Vietnamese: "bạn"). Reply with only this JSON:
+Use empty arrays when there is nothing worth saying; do not invent faults, no polite praise. Write in the teacher's language and address them directly (in Vietnamese: "bạn").`;
+// Without Claude on the page, or when it fails, the lesson can still be graded in any AI chat.
+const forChat = () => `${examiner(lesson() + '\n\nThere is no image; rely on the stroke descriptions.', null, previous())}
+
+Answer in plain, readable text. Start with two or three sentences on what a complete beginner would have understood from this lesson and where they would be lost. Then give a short heading for each kind of finding that is not empty. End by playing that beginner: ask me one question about the weakest part.`;
+const handOver = async () => {
+  S.report = null; save();
+  if (S.log.some(e => e.k === 'say')) await show(); else loadFilm(false);
+  buttons(false); $('verdict').textContent = S.log.some(e => e.k === 'say') ? T.handOver : T.noWords;
+  if (S.log.some(e => e.k === 'say')) $('judge').replaceChildren(el('ol', '', ...T.handSteps.map(t => el('li', t))));
+};
+$('hand').onclick = async () => {
+  const t = forChat();
+  try { await navigator.clipboard.writeText(t); $('hand').textContent = T.copied; setTimeout(() => $('hand').textContent = T.hand, 1500); }
+  catch { const b = document.createElement('textarea'); b.readOnly = true; b.rows = 8; b.value = t; b.setAttribute('aria-label', T.hand); $('judge').prepend(el('p', T.noCopy), b); b.focus(); b.select(); }
+};
+const grade = async () => {
+  if (!sample && settled) { viewing = null; if (micState !== 'idle') await mic.stop().catch(() => {}); $('rep').hidden = false; $('rep').scrollTop = 0; return handOver(); }
+  if (!sample || grading) return;
+  const ctl = grading = new AbortController(), mine = S; viewing = null; busy?.abort(); clearTimeout(idle);
+  $('rep').hidden = false; $('rep').scrollTop = 0; buttons(true); $('verdict').textContent = T.recapping;
+  try {
+    if (micState !== 'idle') await mic.stop().catch(() => {});
+    S.report = null; await show();
+    if (!S.log.some(e => e.k === 'say')) { $('verdict').textContent = T.noWords; return; }
+    const pages = [...new Set(S.strokes.filter(s => !s.gone).map(s => s.page))].slice(-canSee || Infinity);
+    const images = canSee && pages.length ? await Promise.all(pages.map(picture)) : undefined;
+    const text = lesson() + (images ? `\n\nThe attached images show how these boards looked at the end: ${pages.map(p => p + 1).join(', ')}.` : '\n\nThere is no image; rely on the stroke descriptions.');
+    const r = await sample.json(`${STUDENT()}\n\n${text}\n\nThe lesson is over. Write it back exactly as you understood it, even where it felt odd. Reply with only this JSON:\n{"understood":["one sentence per idea, in lesson order"],"unclear":["what is still vague; may be empty"]}`, { images, signal: ctl.signal });
+    S.report = { r }; await show(); $('verdict').textContent = T.judging;
+    const last = previous(), j = await sample.json(`${examiner(text, r, last)} Reply with only this JSON:
 {"verdict":"one sentence, at most 25 words",${last ? '"progress":[""],' : ''}"wrong":[{"quote":"","why":"","correct":""}],"missing":[{"point":"","why":""}],"confusing":[{"quote":"","why":"","try":""}],"delivery":[""],"solid":[""],"reteach":[""]}`, { images, signal: ctl.signal, modelTier: 'complex' });
     if (!str(j?.verdict)) throw {}; if (!last) delete j.progress;
     S.report = { r, j }; await show();
@@ -394,7 +412,8 @@ Use empty arrays when there is nothing worth saying; do not invent faults, no po
 };
 $('done').onclick = $('retry').onclick = grade;
 $('stop').onclick = () => grading?.abort();
-$('back').onclick = () => { $('rep').hidden = true; viewing = null; };
+$('back').onclick = () => { $('rep').hidden = true; viewing = null; if (S.demo) start($('back'), T.back); };
+$('demo').onclick = () => { const own = { topic: S.topic, level: S.level, src: S.src }; S = { ...blank(), ...own, ...DEMO(ui) }; viewing = ringG = null; fields(); redraw(); $('rep').hidden = false; $('rep').scrollTop = 0; buttons(false); show().then(play); };
 $('copy').onclick = async () => {
   $('rep').classList.add('plain'); const plain = [$('judge').innerText, $('recap').innerText]; $('rep').classList.remove('plain');
   try { await navigator.clipboard.writeText([(viewing || S).topic, $('verdict').textContent, ...plain].join('\n\n')); $('copy').textContent = T.copied; } catch { $('copy').textContent = T.noCopy; }
@@ -420,7 +439,7 @@ const due = () => {
   }).map(p => p.id);
 };
 const badge = () => { const n = due().length; $('pastB').textContent = T.past + (n ? ` (${n})` : ''); };
-const hello = () => { if (S.focus) return T.focusOn + S.focus; const p = !S.topic && past().find(x => due().includes(x.id)); return p ? T.askAgain(p.topic) : T.ready; };
+const hello = () => { if (settled && !sample) return T.noClaude; if (S.focus) return T.focusOn + S.focus; const p = !S.topic && past().find(x => due().includes(x.id)); return p ? T.askAgain(p.topic) : T.ready; };
 const listPast = () => {
   const d = due(), l = past().sort((a, b) => d.includes(b.id) - d.includes(a.id)); $('list').replaceChildren(...(l.length ? l.map(p => {
     const b = act, n = k => arr(p.j[k]).length;
@@ -444,7 +463,7 @@ const paint = () => {
   const last = S.log.findLast(e => e.k === 'stu'); last ? mood(['ok', 'hmm', 'ask'].includes(last.m) ? last.m : 'idle', last.text) : mood('idle', hello());
   badge(); voices(); if (!film.on) $('play').textContent = T.play;
 };
-$('ui').onclick = () => { ui = ui === 'vi' ? 'en' : 'vi'; try { localStorage.setItem(UI, JSON.stringify(ui)); } catch {} if (micState === 'idle') $('lang').value = ui; paint(); };
+$('ui').onclick = () => { ui = ui === 'vi' ? 'en' : 'vi'; try { localStorage.setItem(UI, JSON.stringify(ui)); } catch {} if (micState === 'idle') $('lang').value = ui; if (S.demo) S = { ...S, ...DEMO(ui) }; paint(); if (S.demo && !$('rep').hidden) show(); };
 $('lang').value = ui; fields(); paint();
 document.fonts?.load(FONT, 'Aạ').then(redraw).catch(() => {});
 if (S.report?.j) { $('rep').hidden = false; buttons(false); show(); }

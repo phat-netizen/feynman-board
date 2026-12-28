@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Feynman Board on your machine.
 //   node server.mjs         board in the browser; Claude Code (`claude -p`) plays student and examiner
+//   node server.mjs --build <folder>   the plain web page, without a model, for static hosting
 //   node server.mjs --mcp   the same board over MCP (stdio); the Claude you are chatting with plays both
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 
 const MCP = process.argv.includes('--mcp'), OPEN = !process.argv.includes('--no-open');
@@ -12,8 +13,20 @@ const VERSION = JSON.parse(await readFile(new URL('package.json', import.meta.ur
 const FIRST_PORT = Number(process.env.FEYNMAN_PORT) || 4747;
 const MODEL = { student: process.env.FEYNMAN_STUDENT || 'haiku', judge: process.env.FEYNMAN_JUDGE || 'opus' };
 for (const m of Object.values(MODEL)) if (!/^[\w.:/[\]-]+$/.test(m)) { console.error(`Bad model name: ${m}`); process.exit(1); }
-const FILES = { '/': 'index.html', '/app.js': 'app.js', '/strings.js': 'strings.js', '/local.js': 'local.js', '/icon.svg': 'icon.svg', '/manifest.webmanifest': 'manifest.webmanifest' };
+const FILES = { '/': 'index.html', '/app.js': 'app.js', '/strings.js': 'strings.js', '/demo.js': 'demo.js', '/local.js': 'local.js', '/icon.svg': 'icon.svg', '/manifest.webmanifest': 'manifest.webmanifest' };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' };
+
+const load = async (path, web = '') => {
+  const body = await readFile(new URL('public/' + FILES[path], import.meta.url));
+  return path !== '/' ? body : String(body).replace('<script src="strings.js">', web + '<script src="local.js"></script>$&').replace('</title>', '$&\n<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">');
+};
+const BUILD = process.argv.indexOf('--build');
+if (BUILD > 0) {
+  const dir = process.argv[BUILD + 1]; if (!dir) { console.error('Usage: node server.mjs --build <folder>'); process.exit(1); }
+  await mkdir(dir, { recursive: true });
+  for (const path in FILES) await writeFile(`${dir}/${FILES[path]}`, await load(path, '<script>window.FEYNMAN_WEB = true</script>'));
+  process.exit(0);
+}
 
 // ---- Claude Code as the model ----
 const run = ({ prompt, images, role }, signal, viaShell = false) => new Promise((ok, no) => {
@@ -24,7 +37,7 @@ const run = ({ prompt, images, role }, signal, viaShell = false) => new Promise(
   child.stdout.setEncoding('utf8').on('data', d => out += d); child.stderr.setEncoding('utf8').on('data', d => err += d);
   child.on('error', e => {
     if (e.code === 'ENOENT' && process.platform === 'win32' && !viaShell) return run({ prompt, images, role }, signal, true).then(ok, no);
-    no(new Error(e.code === 'ENOENT' ? 'Claude Code not found. Install it, then run `claude` once to sign in' : e.message));
+    no(new Error(e.code === 'ENOENT' ? 'Claude Code not found. Install it from https://claude.com/claude-code, then run `claude` once to sign in' : e.message));
   });
   child.on('close', () => {
     let r; for (const l of out.split('\n')) if (l.includes('"type":"result"')) try { r = JSON.parse(l); } catch {}
@@ -54,9 +67,7 @@ const server = http.createServer(async (req, res) => {
   if (!hosts.includes(req.headers.host)) return send(403, '{"error":"forbidden"}');
   const path = req.url.split('?')[0];
   if (req.method === 'GET' && Object.hasOwn(FILES, path)) {
-    let body = await readFile(new URL('public/' + FILES[path], import.meta.url));
-    if (path === '/') body = String(body).replace('<script src="strings.js">', '<script src="local.js"></script>$&').replace('</title>', '$&\n<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">');
-    return send(200, body, TYPES[FILES[path].split('.').pop()]);
+    return send(200, await load(path), TYPES[FILES[path].split('.').pop()]);
   }
   if (req.method !== 'POST' || path !== '/api/sample') return send(404, '{"error":"not found"}');
   if (!hosts.some(h => req.headers.origin === 'http://' + h) || req.headers['content-type'] !== 'application/json') return send(403, '{"error":"forbidden"}');

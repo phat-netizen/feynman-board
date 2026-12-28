@@ -1,8 +1,9 @@
 <!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UI test</title><style>body{margin:0}iframe{border:0;width:100vw;height:100vh;display:block}</style><iframe id="f"></iframe>
 <script type="module">
 // Drives the whole page with a fake Claude and a fake mic. Serve the repo root (python -m http.server) and open
-// /test/ui.html; the title and window.result say PASS or FAIL. Add ?lang=en for the English screen.
-const lang = new URLSearchParams(location.search).get('lang') || 'vi', en = lang === 'en';
+// /test/ui.html; the title and window.result say PASS or FAIL. Add ?lang=en for the English screen,
+// or ?plain for the web page without Claude.
+const query = new URLSearchParams(location.search), plain = query.has('plain'), lang = query.get('lang') || 'vi', en = lang === 'en';
 localStorage.clear(); localStorage.setItem('feynman-ui', JSON.stringify(lang));
 const calls = [], h = {}, wait = ms => new Promise(r => setTimeout(r, ms)), ok = (c, m) => { if (!c) throw Error(m); };
 const until = async (f, m) => { for (let i = 0; i < 60; i++) { if (f()) return; await wait(150); } throw Error(m); };
@@ -15,11 +16,20 @@ sample.json = async (p, o) => { calls.push({ p, o }); await wait(80);
   return { understood: [en ? 'The browser asks DNS, then talks to the server.' : 'Trình duyệt hỏi DNS rồi nói chuyện với server.', '<img src=x>'], unclear: [] }; };
 const dict = { onPartial: f => h.p = f, onFinal: f => h.f = f, onState: f => h.s = f, start: async () => h.s({ state: 'listening' }), stop: async () => h.s({ state: 'idle', reason: 'stopped' }) };
 const w = f.contentWindow, d = f.contentDocument, html = (await (await fetch('/public/index.html')).text()).replace('<head>', '<head><base href="/public/">');
-w.claude = { use: async n => ({ sample, dictation: dict })[n] ?? null };
+w.claude = { use: async n => ({ sample: plain ? null : sample, dictation: dict })[n] ?? null };
 d.open(); d.write(html); d.close();
 const $ = i => d.getElementById(i);
 try {
-  await until(() => $('ask') && !$('ask').disabled, 'page starts'); await d.fonts.ready; await wait(200);
+  await until(() => $('done') && !$('done').disabled, 'page starts'); await d.fonts.ready; await wait(200);
+  $('demo').click(); await until(() => d.querySelector('#judge .bad button') && !$('film').hidden, 'example plays'); ok(!$('demoNote').hidden && $('retry').hidden && $('hand').hidden, 'example is marked');
+  if (location.hash === '#demo') { await wait(9000); throw Error('stopped at demo'); }
+  $('back').click(); ok($('rep').hidden && !$('topic').value && !$('demo').hidden && !localStorage.getItem('feynman-past'), 'example leaves nothing behind');
+  if (plain) {
+    let copied = ''; Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async s => { copied = s; } } });
+    $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => d.querySelector('#judge ol'), 'copy steps'); ok($('retry').hidden && $('copy').hidden && !$('hand').hidden, 'only copying is offered');
+    $('hand').click(); await wait(100); ok(/TEACHER says: "DNS"/.test(copied) && /"wrong"/.test(copied) && !/JSON|undefined|null|student_understood/.test(copied), 'copied prompt: ' + copied);
+    window.result = 'PASS ' + copied; document.title = 'PASS'; throw 0;
+  }
   const cv = $('cv'); cv.setPointerCapture = () => {};
   const ev = (type, x, y) => { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new w.PointerEvent(type, { clientX: r.left + x / 1200 * r.width, clientY: r.top + y / 750 * r.height, isPrimary: true, pointerId: 1, pointerType: 'mouse', cancelable: true })); };
   const drag = (...ps) => { ps.forEach(([x, y], i) => ev(i ? 'pointermove' : 'pointerdown', x, y)); ev('pointerup', ...ps.at(-1)); };
@@ -52,6 +62,6 @@ try {
   ok($('topic').value && !$('log').children.length, 'teach again'); $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => calls.length === 5 && $('judge').textContent, 'second report');
   ok(/<previous_attempt>/.test(calls[4].p), 'compares with last time'); ok($('pastB').textContent.indexOf('(') < 0, 'reminder cleared'); [...d.querySelectorAll('#judge button')].at(-1).click(); ok($('mood').textContent.includes('DNS') && $('topic').value, 'teach one part'); $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => calls.length === 7 && $('judge').textContent, 'part report'); ok(/re-teaches only one part/.test(calls[6].p) && !/re-teaches/.test(calls[5].p), 'examiner alone knows the part'); $('ui').click(); ok($('done').textContent === (en ? 'Giảng xong' : 'Finish lesson'), 'language switch');
   $('ui').click(); window.result = 'PASS\n' + p.match(/<transcript>[^]*?<\/transcript>/)[0];
-} catch (e) { window.result = 'FAIL ' + e.message; }
+} catch (e) { if (e) window.result = 'FAIL ' + e.message; }
 document.title = window.result.slice(0, 40);
 </script>

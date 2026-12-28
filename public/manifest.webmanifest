@@ -1,1 +1,1 @@
-{"name":"Feynman Board","short_name":"Feynman","start_url":"/","display":"standalone","background_color":"#efb93f","theme_color":"#efb93f","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
+{"name":"Feynman Board","short_name":"Feynman","start_url":".","display":"standalone","background_color":"#efb93f","theme_color":"#efb93f","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml"}]}

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import http from 'node:http';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -39,4 +42,12 @@ test('MCP: the board asks, the chat answers, strangers are refused', async t => 
   const jid = (await next).content[0].text.match(/id: (\d+)/)[1];
   assert.match((await tool('next_turn', { id: jid, reply: '{"verdict":"fine"}' })).content[0].text, /report is on/);
   assert.match((await (await verdict).json()).text, /fine/);
+});
+
+test('--build writes a complete web page', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'feynman-')); t.after(() => rmSync(dir, { recursive: true }));
+  execFileSync(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url)), '--build', dir]);
+  const page = readFileSync(join(dir, 'index.html'), 'utf8'), files = readdirSync(dir);
+  assert.match(page, /FEYNMAN_WEB = true.*local\.js.*strings\.js/s);
+  for (const [, f] of page.matchAll(/(?:src|href)="([^":]+)"/g)) assert.ok(files.includes(f), f);
 });

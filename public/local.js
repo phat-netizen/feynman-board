@@ -1,4 +1,4 @@
-// Stands in for the claude.ai page runtime when the board runs on your own machine.
+// Stands in for the claude.ai page runtime when the board runs on your own machine, or as a plain web page (mic only).
 {
   const fail = (code, detail) => Promise.reject({ code, detail });
   const b64 = async blob => { const u = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
@@ -33,5 +33,5 @@
     stop: () => new Promise(ok => { want = false; done = ok; state({ state: 'finishing' }); rec.stop(); setTimeout(ok, 1500); }),
   };
   let done = () => {};
-  window.claude = { use: async n => ({ sample, dictation: Rec ? dictation : null })[n] ?? null };
+  window.claude = { use: async n => ({ sample: window.FEYNMAN_WEB ? null : sample, dictation: Rec ? dictation : null })[n] ?? null };
 }

@@ -32,6 +32,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;mask-image:var(--grain)}
 #top{pointer-events:none}
 #hint{position:absolute;inset:0;display:grid;place-content:center;text-align:center;white-space:pre-line;color:#ffffffc4;font:clamp(16px,2.2vw,25px)/2 var(--cursive);pointer-events:none;padding:16px}
+#demo{position:absolute;left:50%;bottom:8%;transform:translateX(-50%)}#demoNote{margin:12px 0 0;font-weight:600}#judge ol{padding-left:22px;margin:0;font-size:18px}#judge ol li{padding-left:6px}#judge ol li::before{display:none}
 #ring{position:absolute;border:3px dashed #ffd84d;border-radius:14px;pointer-events:none;animation:ring .7s ease-in-out 4 alternate}@keyframes ring{to{transform:scale(1.05)}}
 #lab{position:absolute;background:#143a2f;border:1px dashed #fff;color:#fff;font:500 20px var(--pen);min-height:48px;width:240px;max-width:60%;padding:0 10px}
 
@@ -120,7 +121,7 @@ main{grid-template-columns:minmax(0,1fr);padding:0 16px;gap:8px}#left{justify-co
 <button id="pastB" data-i="past"></button><button id="ui" data-i="other"></button><claude-comment></claude-comment><claude-share></claude-share></header>
 <main>
 <section id="left" data-a="board">
-<div id="wrap"><canvas id="cv" data-a="board"></canvas><canvas id="top" aria-hidden="true"></canvas><div id="ring" hidden></div><div id="hint" data-i="hint"></div></div>
+<div id="wrap"><canvas id="cv" data-a="board"></canvas><canvas id="top" aria-hidden="true"></canvas><div id="ring" hidden></div><div id="hint" data-i="hint"></div><button id="demo" class="go" data-i="demo"></button></div>
 <div id="tools">
 <button id="mic" hidden></button>
 <select id="lang" data-a="micLang" hidden><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="zh">中文</option><option value="hi">हिन्दी</option></select>
@@ -159,13 +160,13 @@ main{grid-template-columns:minmax(0,1fr);padding:0 16px;gap:8px}#left{justify-co
 <div id="log" tabindex="0" role="region" data-a="log"></div>
 <p id="note" role="status"></p>
 <form id="say"><input id="txt" data-a="say" data-p="say" autocomplete="off"><button data-i="sayB"></button></form>
-<div class="row"><label><input type="checkbox" id="auto" checked><span data-i="auto"></span></label><label id="aloudL" hidden><input type="checkbox" id="aloud"><span data-i="aloud"></span></label><button id="ask" data-i="ask" disabled></button></div>
+<div class="row" id="react"><label><input type="checkbox" id="auto" checked><span data-i="auto"></span></label><label id="aloudL" hidden><input type="checkbox" id="aloud"><span data-i="aloud"></span></label><button id="ask" data-i="ask" disabled></button></div>
 <details><summary data-i="src"></summary><textarea id="src" rows="5" maxlength="60000" data-a="src" data-p="srcP"></textarea></details>
 </div></aside></main>
 <section class="sheet" id="rep" hidden data-a="result"><div>
 <div id="remark"><b data-i="remark"></b><p id="verdict" role="status"></p></div>
-<div class="bar"><button id="stop" data-i="stop"></button><button id="retry" data-i="retry"></button><button id="back" class="go" data-i="back"></button><button id="copy" data-i="copy"></button><button id="fresh" data-i="fresh"></button></div>
-<div id="cols"><div><img id="shot" data-alt="shot" alt=""><canvas id="film" width="1200" height="750" hidden></canvas><p id="cap" hidden></p><div id="reel"><button id="play"></button><input type="range" id="seek" min="0" step="100" data-a="seekA"><span id="clock"></span></div><div id="recap"></div></div><div id="judge"></div></div>
+<div class="bar"><button id="stop" data-i="stop"></button><button id="retry" data-i="retry"></button><button id="hand" class="go" data-i="hand" hidden></button><button id="back" class="go" data-i="back"></button><button id="copy" data-i="copy"></button><button id="fresh" data-i="fresh"></button></div>
+<p id="demoNote" data-i="demoNote" hidden></p><div id="cols"><div><img id="shot" data-alt="shot" alt=""><canvas id="film" width="1200" height="750" hidden></canvas><p id="cap" hidden></p><div id="reel"><button id="play"></button><input type="range" id="seek" min="0" step="100" data-a="seekA"><span id="clock"></span></div><div id="recap"></div></div><div id="judge"></div></div>
 </div></section>
 <section class="sheet" id="past" hidden data-a="past"><div><div class="bar"><h2 data-i="past"></h2><button id="pastX" class="go" data-i="close"></button></div><div id="list"></div></div></section>
-<script src="strings.js"></script><script src="app.js"></script></body></html>
+<script src="strings.js"></script><script src="demo.js"></script><script src="app.js"></script></body></html>
