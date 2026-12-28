@@ -1,7 +1,7 @@
 {
 const $ = id => document.getElementById(id), W = 1200, H = 750, KEY = 'feynman-lesson', PAST = 'feynman-past', UI = 'feynman-ui';
 const PENS = [['white', '#ffffff'], ['yellow', '#ffd84d'], ['pink', '#ff9d9d'], ['blue', '#8fd0ff']];
-const blank = () => ({ id: Date.now(), topic: '', level: 'student', src: '', t0: Date.now(), last: 0, page: 0, strokes: [], ops: [], log: [], asked: -1, report: null });
+const blank = () => ({ id: Date.now(), topic: '', level: 'student', src: '', focus: '', t0: Date.now(), last: 0, page: 0, strokes: [], ops: [], log: [], asked: -1, report: null });
 let S = blank();
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o?.strokes) { S = { ...blank(), ...o, t0: Date.now() - o.last }; if (!S.report?.j?.verdict) S.report = null; } } catch {}
 const stored = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -94,7 +94,7 @@ const label = p => {
   };
   i.oninput = poke; i.onblur = () => end(true); i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); };
 };
-const eraseAt = p => { for (const s of live()) if (near(p, s)) { s.gone = true; hit.push(s.id); redraw(); } };
+const eraseAt = p => { for (const s of live()) if (near(p, s)) { s.gone = true; s.x = now(); hit.push(s.id); redraw(); } };
 const laser = () => {
   const t = performance.now(); trail = trail.filter(p => t - p[2] < 600);
   tg.setTransform(1, 0, 0, 1, 0, 0); tg.clearRect(0, 0, top.width, top.height); tg.setTransform(top.width / W, 0, 0, top.height / H, 0, 0);
@@ -127,7 +127,7 @@ cv.onpointerup = cv.onpointercancel = () => {
   if (k === 'erase') { if (hit.length) { S.ops.push({ k, ids: hit }); wiped(hit); } }
   else if (k === 'point') {
     const gs = [...new Set(live().map(x => x.g))].filter(n => { const b = groupBox(live().filter(x => x.g === n)); return s.p.some(p => inside(p, b, 25)); });
-    S.log.push({ t: s.t, k, gs, b: s.b });
+    S.log.push({ t: s.t, k, gs, b: s.b, p: s.p, d: t - s.t });
   } else if (k === 'arrow' || k === 'box') {
     tg.setTransform(1, 0, 0, 1, 0, 0); tg.clearRect(0, 0, top.width, top.height); const [a, b] = s.p;
     if (b && Math.hypot(a[0] - b[0], a[1] - b[1]) > 12) { s.g = groupFor(a, s.t); s.p = shape(k, a, b); s.b = box(s.p); s.sh = k; add(s); }
@@ -138,7 +138,7 @@ const wiped = ids => S.log.push({ t: now(), k: 'erase', gs: [...new Set(ids.map(
 const undo = () => {
   const o = S.ops.pop(); if (!o || cur) return;
   if (o.k === 'clear') { S.page--; S.log.push({ t: now(), k: 'unclear' }); }
-  else { for (const i of o.ids) S.strokes[i].gone = o.k === 'pen'; if (o.k === 'pen') wiped(o.ids); else S.log.push({ t: now(), k: 'restore', gs: [...new Set(o.ids.map(i => S.strokes[i].g))] }); }
+  else { for (const i of o.ids) { const s = S.strokes[i]; s.gone = o.k === 'pen'; s.x = s.gone ? now() : undefined; } if (o.k === 'pen') wiped(o.ids); else S.log.push({ t: now(), k: 'restore', gs: [...new Set(o.ids.map(i => S.strokes[i].g))] }); }
   redraw(); save();
 };
 $('undo').onclick = undo;
@@ -229,7 +229,7 @@ const ask = async () => {
     if (S !== lesson0) return;
     const m = ['ok', 'hmm', 'ask'].includes(r?.mood) ? r.mood : 'hmm', text = String(r?.text || '').trim(); if (!text) throw {};
     const e = { t: now(), k: 'stu', m, text }; if (S.strokes.some(s => s.g === r.group)) e.g = r.group;
-    S.asked = until; S.log.push(e); addLine(e); mood(m, text); ringG = m === 'ok' ? null : e.g; ring(); save();
+    S.asked = until; S.log.push(e); addLine(e); mood(m, text); ringG = m === 'ok' ? null : e.g; ring(); save(); if (m !== 'ok') aloud(text);
   } catch (e) {
     if (S === lesson0) mood('idle', T.listening);
     if (e?.code !== 'cancelled') { note(why(e)); if (e?.code === 'rate_limited') $('auto').checked = false; }
@@ -238,8 +238,24 @@ const ask = async () => {
 $('ask').onclick = ask;
 $('say').onsubmit = e => { e.preventDefault(); speak($('txt').value); $('txt').value = ''; };
 $('txt').oninput = poke;
-for (const k of ['topic', 'level', 'src']) $(k).oninput = () => { S[k] = $(k).value; $('stu').dataset.l = S.level; save(); };
+for (const k of ['topic', 'level', 'src']) $(k).oninput = () => { S[k] = $(k).value; if (k === 'topic') S.focus = ''; $('stu').dataset.l = S.level; save(); };
 const fields = () => { for (const k of ['topic', 'level', 'src']) $(k).value = S[k]; $('stu').dataset.l = S.level; };
+
+// ---- The student's voice ----
+const tts = window.speechSynthesis, norm = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+let heard = { t: 0, w: [] };
+const voice = () => tts?.getVoices().find(v => v.lang.toLowerCase().startsWith($('lang').value));
+const voices = () => { $('aloudL').hidden = !voice(); };
+const aloud = text => {
+  const v = voice(); if (!v || !$('aloud').checked) return;
+  const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; heard = { t: Infinity, w: norm(text).split(' ') };
+  u.onend = u.onerror = () => { heard.t = Date.now() + 3000; }; tts.cancel(); tts.speak(u);
+};
+// The mic also hears the student. Drop a phrase only when nearly all of it is what the student just said.
+const echo = text => { const w = norm(text).split(' '); return Date.now() < heard.t && w.length > 2 && w.filter(x => heard.w.includes(x)).length / w.length > .8; };
+$('aloud').checked = stored('feynman-aloud', false);
+$('aloud').onchange = () => { try { localStorage.setItem('feynman-aloud', $('aloud').checked); } catch {} if (!$('aloud').checked) tts.cancel(); };
+$('lang').onchange = voices; tts?.addEventListener?.('voiceschanged', voices);
 
 // ---- Mic ----
 let mic = null, micState = 'idle', phraseAt = null;
@@ -250,7 +266,7 @@ $('mic').onclick = () => {
 cap('dictation').then(d => {
   if (!(mic = d)) return; $('mic').hidden = $('lang').hidden = false;
   d.onPartial(({ text }) => { if (text && phraseAt === null) phraseAt = now(); $('live').textContent = text.slice(-160); if (text) poke(); });
-  d.onFinal(({ text }) => { speak(text, phraseAt ?? now()); phraseAt = null; $('live').textContent = ''; });
+  d.onFinal(({ text }) => { if (!echo(text)) speak(text, phraseAt ?? now()); phraseAt = null; $('live').textContent = ''; });
   d.onState(({ state, reason }) => {
     micState = state; $('mic').className = state === 'listening' ? 'on' : ''; $('lang').disabled = state !== 'idle';
     $('mic').textContent = T.mic[state];
@@ -269,21 +285,60 @@ const arr = v => Array.isArray(v) ? v.filter(Boolean) : [];
 const str = v => typeof v === 'string' ? v : '';
 const block = (into, title, items, cls) => { if (!items.length) return; const d = el('div', '', el('h2', title), el('ul', '', ...items)); d.className = cls || ''; $(into).append(d); };
 const item = (q, ...rest) => el('li', '', ...(str(q) ? [el('q', q)] : []), ...rest.filter(str).map(t => el('span', t)));
+const act = (t, f) => { const n = el('button', t); n.onclick = () => f(n); return n; };
+// Replay: the board, pointer and words as they happened, at double speed and without the silences.
+const film = { t: 0, marks: [], last: 0 };
+const filmEnd = () => Math.max(1, ...film.marks.map(m => m[1]));
+const frame = () => {
+  const c = $('film').getContext('2d'), t = film.t, log = S.log.filter(e => e.t <= t).sort((a, b) => a.t - b.t);
+  const page = log.reduce((n, e) => n + (e.k === 'clear') - (e.k === 'unclear'), 0);
+  c.fillStyle = '#204b3f'; c.fillRect(0, 0, W, H);
+  for (const s of S.strokes) {
+    if (s.page !== page || s.t > t || (s.gone && !(s.x > t))) continue;
+    if (s.tx || s.sh) { if (s.t1 <= t) stroke(c, s); } else stroke(c, { ...s, p: s.p.slice(0, Math.max(1, Math.ceil(s.p.length * (t - s.t) / (s.t1 - s.t || 1)))) });
+  }
+  const p = log.findLast(e => e.k === 'point' && e.p && t < e.t + e.d + 500);
+  if (p) { const q = p.p[Math.min(p.p.length - 1, Math.floor(p.p.length * (t - p.t) / (p.d || 1)))]; c.fillStyle = '#ff4d3d'; c.beginPath(); c.arc(q[0], q[1], 12, 0, 7); c.fill(); }
+  const w = log.findLast(e => e.k === 'say' || e.k === 'stu');
+  $('cap').textContent = w ? `${w.k === 'stu' ? T.pupil : T.you}: ${w.text}` : ''; $('seek').value = t; $('seek').setAttribute('aria-valuetext', mmss(t)); $('clock').textContent = mmss(t);
+};
+const halt = () => { cancelAnimationFrame(film.on); film.on = 0; $('play').textContent = T.play; };
+const seek = t => { film.t = Math.max(0, t); $('shot').hidden = true; $('film').hidden = $('cap').hidden = false; frame(); };
+const tick = n => {
+  if ($('rep').hidden) return halt();
+  let t = film.t + Math.min(100, n - film.last) * 2; film.last = n;
+  if (!film.marks.some(m => m[0] <= t && t < m[1])) t = Math.max(t, Math.min(...film.marks.map(m => m[0]).filter(x => x > t), filmEnd()) - 300);
+  film.t = Math.min(t, filmEnd()); frame();
+  if (film.t >= filmEnd()) return halt(); film.on = requestAnimationFrame(tick);
+};
+const play = () => { halt(); if (film.t >= filmEnd()) film.t = 0; seek(film.t); film.last = performance.now(); film.on = requestAnimationFrame(tick); $('play').textContent = T.pause; };
+$('play').onclick = () => film.on ? halt() : play();
+$('seek').oninput = () => { halt(); seek(+$('seek').value); };
+const loadFilm = old => {
+  halt(); film.t = 0; $('film').hidden = $('cap').hidden = true; $('reel').hidden = old;
+  film.marks = [...S.log.map(e => [e.t, e.t + (e.text ? Math.max(1500, e.text.length * 70) : e.d || 600)]), ...S.strokes.map(s => [s.t, s.t1 + 1])];
+  $('seek').max = Math.ceil(filmEnd() / 100) * 100; $('seek').value = 0; $('clock').textContent = mmss(filmEnd());
+};
+// The moment a quoted sentence was said.
+const moment = q => { const n = norm(str(q)); return n.length > 3 && S.log.find(e => { const s = e.k === 'say' ? norm(e.text) : ''; return s.includes(n) || (s.length > 12 && n.includes(s)); }); };
+const jump = q => { const e = moment(q); return e ? [act(T.seeAt + mmss(e.t), () => { film.t = Math.max(0, e.t - 1000); play(); $('film').scrollIntoView({ block: 'nearest' }); })] : []; };
 const past = () => stored(PAST, []);
 const keep = l => { try { localStorage.setItem(PAST, JSON.stringify(l.slice(0, 50))); } catch { note(T.noSave); } };
 const show = async (rep = S.report, old = false) => {
+  loadFilm(old); const at = old ? () => [] : jump;
   const { r, j } = rep || {}; $('recap').replaceChildren(); $('judge').replaceChildren(); $('shot').hidden = old;
   if (!old) { const was = $('shot').src, page = live().length || !S.page ? S.page : S.page - 1; $('shot').src = URL.createObjectURL(await picture(page)); if (was) URL.revokeObjectURL(was); }
   if (r) { block('recap', T.understood, arr(r.understood).map(t => el('li', str(t)))); block('recap', T.unclear, arr(r.unclear).map(t => el('li', str(t)))); }
   if (!j) return;
   $('verdict').textContent = str(j.verdict);
   block('judge', T.progress, arr(j.progress).map(t => el('li', str(t))));
-  block('judge', T.wrong, arr(j.wrong).map(x => item(x.quote, x.why, x.correct && T.right + x.correct)), 'bad');
+  block('judge', T.wrong, arr(j.wrong).map(x => { const n = item(x.quote, x.why, x.correct && T.right + x.correct); n.append(...at(x.quote)); return n; }), 'bad');
   block('judge', T.missing, arr(j.missing).map(x => item('', x.point, x.why)));
-  block('judge', T.confusing, arr(j.confusing).map(x => item(x.quote, x.why, x.try && T.tryIt + x.try)));
+  block('judge', T.confusing, arr(j.confusing).map(x => { const n = item(x.quote, x.why, x.try && T.tryIt + x.try); n.append(...at(x.quote)); return n; }));
   block('judge', T.delivery, arr(j.delivery).map(t => el('li', str(t))));
   block('judge', T.solid, arr(j.solid).map(t => el('li', str(t))));
-  block('judge', T.reteach, arr(j.reteach).map(t => el('li', str(t))));
+  const from = old ? viewing : S;
+  block('judge', T.reteach, arr(j.reteach).map(t => el('li', str(t), act(T.teachPart, n => start(n, T.teachPart, { ...from, focus: str(t) })))));
   $('judge').append(el('p', T.caveat));
 };
 let grading = null, viewing = null;
@@ -302,7 +357,7 @@ const grade = async () => {
     const text = lesson() + (images ? `\n\nThe attached images show how these boards looked at the end: ${pages.map(p => p + 1).join(', ')}.` : '\n\nThere is no image; rely on the stroke descriptions.');
     const r = await sample.json(`${STUDENT()}\n\n${text}\n\nThe lesson is over. Write it back exactly as you understood it, even where it felt odd. Reply with only this JSON:\n{"understood":["one sentence per idea, in lesson order"],"unclear":["what is still vague; may be empty"]}`, { images, signal: ctl.signal });
     S.report = { r }; await show(); $('verdict').textContent = T.judging;
-    const last = S.topic.trim() && past().find(p => p.id !== S.id && same(p.topic, S.topic));
+    const last = S.topic.trim() && past().find(p => p.id !== S.id && !p.focus && same(p.topic, S.topic));
     const j = await sample.json(`You are an examiner with deep expertise in the topic, helping someone who learns by the Feynman technique: they just taught what they know to a student who knew nothing. The original transcript is the main evidence. What the student understood is only a secondary clue, because a student can silently repair the teacher's mistakes.
 
 ${text}
@@ -319,7 +374,9 @@ The reference is the teacher's own source. Check the lesson against it first, an
 <previous_attempt>
 ${JSON.stringify({ wrong: last.j.wrong, missing: last.j.missing, confusing: last.j.confusing })}
 </previous_attempt>
-This is a repeat of an earlier lesson. In "progress", say which of those problems are fixed and which remain.` : ''}
+This is a repeat of an earlier lesson. In "progress", say which of those problems are fixed and which remain.` : ''}${S.focus ? `
+
+This short lesson re-teaches only one part: ${JSON.stringify(S.focus)}. Judge only that part. Anything outside it is not "missing", and in "progress" mention only problems that belong to it.` : ''}
 
 Sort what you find:
 - "wrong": the teacher said or drew something factually wrong. Quote it word for word (or name the group), explain, give the correct idea. Only when you are sure; if a transcription slip could explain it, leave it out.
@@ -331,7 +388,7 @@ Use empty arrays when there is nothing worth saying; do not invent faults, no po
 {"verdict":"one sentence, at most 25 words",${last ? '"progress":[""],' : ''}"wrong":[{"quote":"","why":"","correct":""}],"missing":[{"point":"","why":""}],"confusing":[{"quote":"","why":"","try":""}],"delivery":[""],"solid":[""],"reteach":[""]}`, { images, signal: ctl.signal, modelTier: 'complex' });
     if (!str(j?.verdict)) throw {}; if (!last) delete j.progress;
     S.report = { r, j }; await show();
-    keep([{ id: S.id, date: Date.now(), topic: S.topic, level: S.level, src: S.src, r, j }, ...past().filter(p => p.id !== S.id)]);
+    keep([{ id: S.id, date: Date.now(), topic: S.topic, level: S.level, src: S.src, focus: S.focus, r, j }, ...past().filter(p => p.id !== S.id)]); badge();
   } catch (e) { $('verdict').textContent = e?.code === 'cancelled' ? T.stopped : why(e); }
   finally { grading = null; if (S === mine) save(); buttons(false); }
 };
@@ -339,25 +396,37 @@ $('done').onclick = $('retry').onclick = grade;
 $('stop').onclick = () => grading?.abort();
 $('back').onclick = () => { $('rep').hidden = true; viewing = null; };
 $('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText([(viewing || S).topic, $('verdict').textContent, $('judge').innerText, $('recap').innerText].join('\n\n')); $('copy').textContent = T.copied; } catch { $('copy').textContent = T.noCopy; }
+  $('rep').classList.add('plain'); const plain = [$('judge').innerText, $('recap').innerText]; $('rep').classList.remove('plain');
+  try { await navigator.clipboard.writeText([(viewing || S).topic, $('verdict').textContent, ...plain].join('\n\n')); $('copy').textContent = T.copied; } catch { $('copy').textContent = T.noCopy; }
   setTimeout(() => $('copy').textContent = T.copy, 1500);
 };
 // Two presses to drop an ungraded lesson; a graded one is already kept in past lessons.
 const start = (b, text, from) => {
   if (S.log.length && !S.report?.j && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = T.sure; setTimeout(() => { delete b.dataset.sure; b.textContent = text; }, 3000); return; }
   busy?.abort(); if (micState !== 'idle') mic.stop().catch(() => {});
-  S = { ...blank(), ...(from && { topic: from.topic, level: from.level, src: from.src }) }; viewing = ringG = null; flush(); fields(); $('log').replaceChildren();
-  $('rep').hidden = $('past').hidden = true; note(''); mood('idle', T.ready); redraw(); if (!from) $('topic').focus();
+  S = { ...blank(), ...(from && { topic: from.topic, level: from.level, src: from.src, focus: from.focus || '' }) }; viewing = ringG = null; flush(); fields(); $('log').replaceChildren();
+  $('rep').hidden = $('past').hidden = true; note(''); mood('idle', hello()); redraw(); if (!from) $('topic').focus();
 };
 $('fresh').onclick = () => start($('fresh'), T.fresh);
 
 // ---- Past lessons ----
+// Spaced review per topic: a day after a lesson with mistakes, then 3, 7, 14, 30 days as clean lessons add up. Half a day early is fine.
+const due = () => {
+  const l = past(), seen = new Set();
+  return l.filter(p => {
+    const k = p.topic.trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k);
+    const runs = l.filter(x => same(x.topic, p.topic)), bad = runs.findIndex(x => x.focus || arr(x.j.wrong).length || arr(x.j.missing).length);
+    return Date.now() - p.date > ([1, 3, 7, 14, 30][Math.min(bad < 0 ? runs.length : bad, 4)] - .5) * 864e5;
+  }).map(p => p.id);
+};
+const badge = () => { const n = due().length; $('pastB').textContent = T.past + (n ? ` (${n})` : ''); };
+const hello = () => { if (S.focus) return T.focusOn + S.focus; const p = !S.topic && past().find(x => due().includes(x.id)); return p ? T.askAgain(p.topic) : T.ready; };
 const listPast = () => {
-  const l = past(); $('list').replaceChildren(...(l.length ? l.map(p => {
-    const b = (t, f) => { const n = el('button', t); n.onclick = () => f(n); return n; }, n = k => arr(p.j[k]).length;
+  const d = due(), l = past().sort((a, b) => d.includes(b.id) - d.includes(a.id)); $('list').replaceChildren(...(l.length ? l.map(p => {
+    const b = act, n = k => arr(p.j[k]).length;
     const acts = el('div', '', b(T.view, () => { viewing = p; $('past').hidden = true; $('rep').hidden = false; $('rep').scrollTop = 0; buttons(false); show(p, true); }),
-      b(T.again, n => start(n, T.again, p)), b(T.del, () => { keep(past().filter(x => x.id !== p.id)); listPast(); }));
-    const card = el('article', '', el('div', '', el('strong', p.topic || T.untitled), el('small', `${new Date(p.date).toLocaleDateString(ui)}: ${T.counts(n('wrong'), n('missing'), n('confusing'))}`), str(p.j.verdict)));
+      b(T.again, n => start(n, T.again, { ...p, focus: '' })), b(T.del, () => { keep(past().filter(x => x.id !== p.id)); listPast(); badge(); }));
+    const card = el('article', '', el('div', '', el('strong', p.topic || T.untitled), ...(p.focus ? [el('em', p.focus)] : []), el('small', `${new Date(p.date).toLocaleDateString(ui)}: ${T.counts(n('wrong'), n('missing'), n('confusing'))}`), str(p.j.verdict), ...(d.includes(p.id) ? [el('b', T.due)] : [])));
     acts.className = 'acts'; card.append(acts); return card;
   }) : [el('p', T.noPast)]));
 };
@@ -372,7 +441,8 @@ const paint = () => {
   for (const e of document.querySelectorAll('[data-p]')) e.placeholder = T[e.dataset.p];
   document.querySelectorAll('[data-c]').forEach((b, i) => { b.title = T.pens[i]; b.setAttribute('aria-label', T.pens[i]); });
   $('shot').alt = T.shot; $('mic').textContent = T.mic[micState]; $('log').replaceChildren(); S.log.forEach(addLine);
-  const last = S.log.findLast(e => e.k === 'stu'); last ? mood(['ok', 'hmm', 'ask'].includes(last.m) ? last.m : 'idle', last.text) : mood('idle', T.ready);
+  const last = S.log.findLast(e => e.k === 'stu'); last ? mood(['ok', 'hmm', 'ask'].includes(last.m) ? last.m : 'idle', last.text) : mood('idle', hello());
+  badge(); voices(); if (!film.on) $('play').textContent = T.play;
 };
 $('ui').onclick = () => { ui = ui === 'vi' ? 'en' : 'vi'; try { localStorage.setItem(UI, JSON.stringify(ui)); } catch {} if (micState === 'idle') $('lang').value = ui; paint(); };
 $('lang').value = ui; fields(); paint();

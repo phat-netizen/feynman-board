@@ -12,7 +12,10 @@ Learn by teaching. You draw, point and talk on a chalkboard. Claude plays a stud
 - **Reacts like a listener.** The student nods, frowns or raises a hand, and circles the part of the drawing it is asking about.
 - **Does not cover for you.** The student is told to believe exactly what you taught. The examiner reads the original transcript, not only the student's summary, so mistakes do not get quietly repaired.
 - **Tells wrong from unclear.** The report separates what you got wrong, what you left out, and what was right but hard to follow.
-- **Remembers.** Teach the same topic again and the examiner says which earlier problems are fixed.
+- **Replays the lesson.** Watch the board being drawn again with your words, or jump from a mistake to the moment you made it.
+- **Closes the gap.** One click starts a short lesson on just the part you got wrong.
+- **Remembers.** Teach the same topic again and the examiner says which earlier problems are fixed. Topics come due after 1 day, then after 3, 7, 14 and 30 days as you get them right.
+- **Can speak.** If your browser has a voice for the lesson's language, the student can ask its questions aloud, so you can keep your eyes on the board.
 - **Uses your sources.** Paste your notes and the examiner checks against them.
 
 The interface is in English and Vietnamese. You can teach in any language Claude speaks.
@@ -24,7 +27,7 @@ You need [Node.js](https://nodejs.org) 20 or later and [Claude Code](https://cla
 ### As an app
 
 ```sh
-git clone https://github.com/phat-sama/feynman-board
+git clone https://github.com/phat-netizen/feynman-board
 cd feynman-board
 node server.mjs
 ```
@@ -34,7 +37,7 @@ The board opens at `http://127.0.0.1:4747`. Use Chrome or Edge for the microphon
 ### In Claude Code, as a plugin
 
 ```
-/plugin marketplace add phat-sama/feynman-board
+/plugin marketplace add phat-netizen/feynman-board
 /plugin install feynman-board@feynman-board
 ```
 

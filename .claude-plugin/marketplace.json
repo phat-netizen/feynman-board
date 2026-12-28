@@ -1,6 +1,6 @@
 {
   "name": "feynman-board",
-  "owner": { "name": "phat-sama" },
+  "owner": { "name": "phat-netizen" },
   "metadata": { "description": "The Feynman Board plugin" },
   "plugins": [{ "name": "feynman-board", "source": "./", "description": "Learn by teaching: draw, point and talk on a chalkboard while Claude plays the student, then the examiner." }]
 }

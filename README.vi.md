@@ -12,7 +12,10 @@ Học bằng cách giảng lại. Bạn vẽ, chỉ và nói trên bảng phấn
 - **Phản ứng như người nghe.** Học sinh gật gù, nhăn mặt hoặc giơ tay, và khoanh chỗ đang thắc mắc trên bảng.
 - **Không sửa hộ bạn.** Học sinh được dặn tin đúng những gì bạn giảng. Giám khảo đọc bản ghi gốc chứ không chỉ đọc phần học sinh tóm tắt, nên lỗi không bị lấp đi.
 - **Tách sai với khó hiểu.** Báo cáo chia riêng chỗ bạn giảng sai, chỗ bỏ sót và chỗ đúng nhưng khó theo dõi.
-- **Nhớ lần trước.** Giảng lại cùng chủ đề, giám khảo sẽ nói lỗi cũ nào đã hết.
+- **Tua lại bài giảng.** Xem lại bảng được vẽ từng nét kèm lời bạn nói, hoặc bấm vào lỗi để nhảy đến đúng lúc đó.
+- **Vá đúng chỗ hổng.** Một nút bấm mở bài giảng ngắn chỉ về phần bạn giảng sai.
+- **Nhớ lần trước.** Giảng lại cùng chủ đề, giám khảo sẽ nói lỗi cũ nào đã hết. Chủ đề đến hạn ôn sau 1 ngày, rồi 3, 7, 14, 30 ngày khi bạn giảng đúng dần.
+- **Biết nói.** Nếu trình duyệt có giọng đọc cho ngôn ngữ bài giảng, học sinh có thể hỏi thành tiếng để bạn không phải rời mắt khỏi bảng.
 - **Dùng tài liệu của bạn.** Dán ghi chú vào để giám khảo đối chiếu.
 
 ## Cách chạy
@@ -22,7 +25,7 @@ Cần [Node.js](https://nodejs.org) 20 trở lên và [Claude Code](https://clau
 ### Chạy như một app
 
 ```sh
-git clone https://github.com/phat-sama/feynman-board
+git clone https://github.com/phat-netizen/feynman-board
 cd feynman-board
 node server.mjs
 ```
@@ -32,7 +35,7 @@ Bảng mở ở `http://127.0.0.1:4747`. Muốn dùng mic thì mở bằng Chrom
 ### Plugin cho Claude Code
 
 ```
-/plugin marketplace add phat-sama/feynman-board
+/plugin marketplace add phat-netizen/feynman-board
 /plugin install feynman-board@feynman-board
 ```
 

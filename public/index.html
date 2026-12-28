@@ -64,7 +64,7 @@ aside{display:flex;flex-direction:column;min-height:0}
 #say{display:flex;gap:6px;margin-top:10px}#say input{flex:1;min-height:44px;border:0;border-radius:6px;background:var(--paper);color:var(--ink);padding:0 12px}
 #say input::placeholder,textarea::placeholder{color:var(--soft);opacity:1}
 #desk button{background:#ffffff24}#desk button:hover{background:#ffffff3d}
-.row{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}
+.row{flex-wrap:wrap;display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}
 .row label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}.row input{width:20px;height:20px;accent-color:#6a4fd6}
 summary{min-height:44px;line-height:44px;cursor:pointer;font-size:15px}
 textarea{width:100%;font-size:16px;color:var(--ink);background:var(--paper);border:0;border-radius:4px;padding:10px;resize:vertical}
@@ -88,7 +88,10 @@ textarea{width:100%;font-size:16px;color:var(--ink);background:var(--paper);bord
 #verdict{font:600 clamp(20px,2.5vw,28px)/48px var(--pen);color:var(--red);margin:0;text-wrap:pretty}
 #rep .bar{margin:16px 0 4px}#rep .bar button:not(.go){text-decoration:underline;text-underline-offset:4px}
 #cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,9fr);gap:44px;margin-top:16px}
-#shot{width:100%;border:6px solid var(--wood);border-radius:3px;display:block}
+#shot,#film{mask-image:none;position:static;width:100%;height:auto;border:6px solid var(--wood);border-radius:3px;display:block;cursor:auto;touch-action:auto}
+#cap{margin:8px 0 0;font:500 16px/24px var(--pen);color:var(--hand);min-height:48px}
+#reel{display:flex;align-items:center;gap:10px;margin-top:8px}#reel button{background:var(--violet);color:#fff;font-weight:600}#seek{flex:1;min-height:44px;accent-color:var(--violet)}#clock{font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+#judge li button{display:block;margin-left:-12px;color:var(--hand);text-decoration:underline;text-underline-offset:4px}.plain #judge button{display:none!important}
 #cols h2{font:19px/2 var(--cursive);color:var(--hand);margin:18px 0 6px}#judge>div:first-child h2{margin-top:0}
 #cols ul{list-style:none;padding:0;margin:0}#cols li{margin-bottom:14px;max-width:66ch;padding-left:16px;position:relative}#cols li::before{content:"";position:absolute;left:0;top:.72em;width:7px;height:2px;background:var(--hand)}
 #cols li span{display:block}#cols q{font-weight:600}
@@ -101,7 +104,7 @@ textarea{width:100%;font-size:16px;color:var(--ink);background:var(--paper);bord
 #list article{display:flex;flex-direction:column;color:#fff;background:linear-gradient(90deg,#0000003d 14px,#0000 14px),var(--cv);border-radius:3px 10px 10px 3px;padding:22px 18px 10px 32px;--cv:#4a2db0;box-shadow:0 10px 0 -3px var(--wall2)}
 #list article:nth-child(4n+2){--cv:#1d5b4a}#list article:nth-child(4n+3){--cv:#a92432}#list article:nth-child(4n){--cv:#1f4f8f}
 #list article>div:first-child{background:#fff;color:#211c38;border-radius:4px;padding:12px 16px 14px;flex:1;font-size:15px}
-#list strong{font:600 19px/1.6 var(--pen);color:#4327a0;display:block;border-bottom:1px solid #cfd0f1}#list small{font-size:14px;color:#5d5878;display:block;margin:8px 0}
+#list strong{font:600 19px/1.6 var(--pen);color:#4327a0;display:block;border-bottom:1px solid #cfd0f1}#list em{display:block;font-style:normal;margin-top:8px}#list article b{display:block;margin-top:8px;color:#a3121c}#list small{font-size:14px;color:#5d5878;display:block;margin:8px 0}
 #list .acts{display:flex;flex-wrap:wrap;margin:8px 0 0 -12px}#list button:hover{background:#ffffff26}
 
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
@@ -156,13 +159,13 @@ main{grid-template-columns:minmax(0,1fr);padding:0 16px;gap:8px}#left{justify-co
 <div id="log" tabindex="0" role="region" data-a="log"></div>
 <p id="note" role="status"></p>
 <form id="say"><input id="txt" data-a="say" data-p="say" autocomplete="off"><button data-i="sayB"></button></form>
-<div class="row"><label><input type="checkbox" id="auto" checked><span data-i="auto"></span></label><button id="ask" data-i="ask" disabled></button></div>
+<div class="row"><label><input type="checkbox" id="auto" checked><span data-i="auto"></span></label><label id="aloudL" hidden><input type="checkbox" id="aloud"><span data-i="aloud"></span></label><button id="ask" data-i="ask" disabled></button></div>
 <details><summary data-i="src"></summary><textarea id="src" rows="5" maxlength="60000" data-a="src" data-p="srcP"></textarea></details>
 </div></aside></main>
 <section class="sheet" id="rep" hidden data-a="result"><div>
 <div id="remark"><b data-i="remark"></b><p id="verdict" role="status"></p></div>
 <div class="bar"><button id="stop" data-i="stop"></button><button id="retry" data-i="retry"></button><button id="back" class="go" data-i="back"></button><button id="copy" data-i="copy"></button><button id="fresh" data-i="fresh"></button></div>
-<div id="cols"><div><img id="shot" data-alt="shot" alt=""><div id="recap"></div></div><div id="judge"></div></div>
+<div id="cols"><div><img id="shot" data-alt="shot" alt=""><canvas id="film" width="1200" height="750" hidden></canvas><p id="cap" hidden></p><div id="reel"><button id="play"></button><input type="range" id="seek" min="0" step="100" data-a="seekA"><span id="clock"></span></div><div id="recap"></div></div><div id="judge"></div></div>
 </div></section>
 <section class="sheet" id="past" hidden data-a="past"><div><div class="bar"><h2 data-i="past"></h2><button id="pastX" class="go" data-i="close"></button></div><div id="list"></div></div></section>
 <script src="strings.js"></script><script src="app.js"></script></body></html>

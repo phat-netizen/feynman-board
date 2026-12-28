@@ -41,9 +41,16 @@ try {
   $('done').click(); await until(() => !$('stop').hidden === false && $('judge').textContent, 'report');
   ok(calls.length === 3 && / OK"/.test(calls[2].p), 'graded once, on the corrected words'); ok(!/progress/.test(calls[2].p), 'no progress on a first lesson'); ok(/TLS/.test($('judge').textContent), 'report text'); ok(!d.querySelector('#recap img'), 'answers are text, not HTML');
   await wait(700); const s = JSON.parse(localStorage.getItem('feynman-lesson')); ok(s.strokes.every(x => !x.gone) && s.page === 0 && s.report.j, 'undo and autosave');
-  $('back').click(); $('pastB').click(); ok(d.querySelectorAll('#list article').length === 1, 'past lesson'); d.querySelectorAll('#list button')[1].click();
+  const px = () => $('film').getContext('2d').getImageData(0, 0, 1200, 750).data.reduce((n, v, i) => n + (i % 4 === 0 && v > 200), 0);
+  const goTo = v => { $('seek').value = v; $('seek').dispatchEvent(new w.Event('input')); return px(); };
+  const early = goTo(s.strokes[1].t1 + 200), late = goTo(s.strokes.at(-1).t1 + 200); ok(early > 0 && late > early && $('shot').hidden, `replay draws in order ${early} ${late}`);
+  const jump = d.querySelector('#judge .bad button'); ok(jump, 'mistake links to its moment'); jump.click(); await until(() => /DNS/.test($('cap').textContent), 'replay shows the words'); $('play').click();
+  if (location.hash === '#report') throw Error('stopped at report');
+  const old = JSON.parse(localStorage.getItem('feynman-past')); old[0].date -= 2 * 864e5; localStorage.setItem('feynman-past', JSON.stringify(old));
+  $('back').click(); $('ui').click(); $('ui').click(); ok(/\(1\)/.test($('pastB').textContent), 'review reminder');
+  $('pastB').click(); ok(d.querySelector('#list article b'), 'due label'); ok(d.querySelectorAll('#list article').length === 1, 'past lesson'); d.querySelectorAll('#list button')[1].click();
   ok($('topic').value && !$('log').children.length, 'teach again'); $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => calls.length === 5 && $('judge').textContent, 'second report');
-  ok(/<previous_attempt>/.test(calls[4].p), 'compares with last time'); $('ui').click(); ok($('done').textContent === (en ? 'Giảng xong' : 'Finish lesson'), 'language switch');
+  ok(/<previous_attempt>/.test(calls[4].p), 'compares with last time'); ok($('pastB').textContent.indexOf('(') < 0, 'reminder cleared'); [...d.querySelectorAll('#judge button')].at(-1).click(); ok($('mood').textContent.includes('DNS') && $('topic').value, 'teach one part'); $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => calls.length === 7 && $('judge').textContent, 'part report'); ok(/re-teaches only one part/.test(calls[6].p) && !/re-teaches/.test(calls[5].p), 'examiner alone knows the part'); $('ui').click(); ok($('done').textContent === (en ? 'Giảng xong' : 'Finish lesson'), 'language switch');
   $('ui').click(); window.result = 'PASS\n' + p.match(/<transcript>[^]*?<\/transcript>/)[0];
 } catch (e) { window.result = 'FAIL ' + e.message; }
 document.title = window.result.slice(0, 40);
