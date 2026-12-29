@@ -13,7 +13,7 @@
 html,body{height:100%}
 body{margin:0;background:var(--wall);color:var(--on);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;display:flex;flex-direction:column}
 button,select,input,textarea{font:inherit;color:inherit}
-button,select{min-height:44px;border:0;border-radius:6px;padding:0 12px;background:none;cursor:pointer;white-space:nowrap}
+button,select{touch-action:manipulation;min-height:44px;border:0;border-radius:6px;padding:0 12px;background:none;cursor:pointer;white-space:nowrap}
 button:hover,select:hover{background:#0000001a}
 button:disabled{opacity:.45;cursor:default}
 option{background:var(--paper);color:var(--ink)}
@@ -32,9 +32,9 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;mask-image:var(--grain)}
 #top{pointer-events:none}
 #hint{position:absolute;inset:0;display:grid;place-content:center;text-align:center;white-space:pre-line;color:#ffffffc4;font:clamp(16px,2.2vw,25px)/2 var(--cursive);pointer-events:none;padding:16px}
-#demo{position:absolute;left:50%;bottom:8%;transform:translateX(-50%)}#demoNote{margin:12px 0 0;font-weight:600}#judge ol{padding-left:22px;margin:0;font-size:18px}#judge ol li{padding-left:6px}#judge ol li::before{display:none}
+#demo{position:absolute;left:50%;bottom:8%;transform:translateX(-50%)}#demoNote{margin:12px 0 0;font-weight:600}#judge ol{padding-left:22px;margin:0;font-size:18px}#judge ol li{padding-left:6px}#judge ol li::before{display:none}#judge img{max-width:100%;border-radius:4px;margin-bottom:12px}
 #ring{position:absolute;border:3px dashed #ffd84d;border-radius:14px;pointer-events:none;animation:ring .7s ease-in-out 4 alternate}@keyframes ring{to{transform:scale(1.05)}}
-#lab{position:absolute;background:#143a2f;border:1px dashed #fff;color:#fff;font:500 20px var(--pen);min-height:48px;width:240px;max-width:60%;padding:0 10px}
+#wrap{user-select:none;-webkit-user-select:none}#lab{user-select:text;-webkit-user-select:text;position:absolute;background:#143a2f;border:1px dashed #fff;color:#fff;font:500 20px var(--pen);min-height:48px;width:240px;max-width:60%;padding:0 10px}
 
 /* The chalk tray */
 #tools{display:flex;flex-wrap:wrap;align-items:center;gap:0;max-width:100%;padding:6px 3px;background:linear-gradient(var(--wood),var(--wood) 70%,var(--wood2) 70%);border-radius:0 0 6px 6px;color:#fff;box-shadow:0 12px 0 -4px var(--wall2)}
@@ -47,7 +47,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 .ic{width:44px;padding:0;display:grid;place-items:center}
 svg.i{width:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #mic{background:#ffffff24;font-weight:600}#mic.on{background:#d92c20}#mic.on::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#fff;margin-right:8px;animation:live 1s infinite alternate}@keyframes live{to{opacity:.25}}
-#done{margin-left:auto}#lang{width:110px;padding:0 2px}#tools #mic{padding:0 10px}#tools .go{padding:0 14px}
+#done{margin-left:auto}#lang{width:110px;padding:0 2px}#tools #langL span{display:none}#desk #langL{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:15px}#desk #lang{width:auto;padding:0 10px;background:#ffffff24}#tools #mic{padding:0 10px}#tools .go{padding:0 14px}
 #live{margin:14px 0 0;min-height:1.5em;max-width:60ch;text-align:center}
 
 /* The pupil, the desk, the notebook */
@@ -91,7 +91,7 @@ textarea{width:100%;font-size:16px;color:var(--ink);background:var(--paper);bord
 #cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,9fr);gap:44px;margin-top:16px}
 #shot,#film{mask-image:none;position:static;width:100%;height:auto;border:6px solid var(--wood);border-radius:3px;display:block;cursor:auto;touch-action:auto}
 #cap{margin:8px 0 0;font:500 16px/24px var(--pen);color:var(--hand);min-height:48px}
-#reel{display:flex;align-items:center;gap:10px;margin-top:8px}#reel button{background:var(--violet);color:#fff;font-weight:600}#seek{flex:1;min-height:44px;accent-color:var(--violet)}#clock{font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+#reel{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px}#play{background:var(--violet);color:#fff;font-weight:600}#video:not(.go){margin-left:-12px;color:var(--hand);text-decoration:underline;text-underline-offset:4px}#seek{flex:1 1 60px;min-height:44px;accent-color:var(--violet)}#clock{font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
 #judge li button{display:block;margin-left:-12px;color:var(--hand);text-decoration:underline;text-underline-offset:4px}.plain #judge button{display:none!important}
 #cols h2{font:19px/2 var(--cursive);color:var(--hand);margin:18px 0 6px}#judge>div:first-child h2{margin-top:0}
 #cols ul{list-style:none;padding:0;margin:0}#cols li{margin-bottom:14px;max-width:66ch;padding-left:16px;position:relative}#cols li::before{content:"";position:absolute;left:0;top:.72em;width:7px;height:2px;background:var(--hand)}
@@ -110,11 +110,19 @@ textarea{width:100%;font-size:16px;color:var(--ink);background:var(--paper);bord
 
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 @media(max-width:1180px){main{grid-template-columns:minmax(0,1fr) 320px;gap:20px}}
-@media(max-width:900px){html,body{height:auto;min-height:100%}header{flex-wrap:wrap;padding:8px 16px}h1{flex:1 0 100%;margin:4px 0 0 4px}header select{margin-left:-8px}#topic{order:9;flex:1 0 100%;font-size:19px}
+@media(max-width:900px),(orientation:landscape) and (max-height:500px){html,body{height:auto;min-height:100%}header{flex-wrap:wrap;padding:8px 16px}h1{flex:1;margin:0 8px 0 4px}#topic{order:9;flex:1 0 100%;font-size:19px}
 main{grid-template-columns:minmax(0,1fr);padding:0 16px;gap:8px}#left{justify-content:start;padding:0}#live{margin:12px 0 4px}
 #stu{display:grid;grid-template-columns:128px minmax(0,1fr);gap:16px;align-items:center}#stu>svg{grid-area:1/1;width:128px;align-self:end}#mood{margin:8px 0}#mood::after{left:-12px;bottom:auto;top:50%;border-width:2px 14px 14px 0;border-color:#0000 var(--paper) #0000 #0000}
 #desk{margin:0 -16px;border-radius:0}#log{max-height:50vh;min-height:140px}
-#cols{grid-template-columns:minmax(0,1fr);gap:8px}#rep>div{padding:18px 16px 28px 30px;background:linear-gradient(90deg,#0000 14px,light-dark(#ef9aa0,#7d3b46) 14px 15px,#0000 15px),var(--paper)}#verdict{line-height:36px}}
+#cols{grid-template-columns:minmax(0,1fr);gap:8px}.out #judge{order:-1}#rep>div{padding:18px 16px 28px 30px;background:linear-gradient(90deg,#0000 14px,light-dark(#ef9aa0,#7d3b46) 14px 15px,#0000 15px),var(--paper)}#verdict{line-height:36px}}
+/* A phone held upright: one line of header, two rows of tools */
+@media(max-width:559px){h1{position:absolute;clip-path:inset(50%)}header{padding:4px 8px 0;gap:0}#level{flex:1 1 0}header button{padding:0 8px}#topic{min-height:44px}main{padding:0 8px}#desk{margin:0 -8px}
+#tools{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));padding-bottom:14px;background:linear-gradient(var(--wood) calc(100% - 8px),var(--wood2) 0)}#pens{grid-column:span 4;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0}#tools .dot,#tools .ic{width:auto}
+#mic{order:1;grid-column:4/span 2}#done{order:2;grid-column:6/-1;margin:0 0 0 6px}#tools #mic,#tools #done{padding:0 4px;font-size:15px;line-height:1.2;white-space:normal}}
+/* A phone on its side: the board gets the full height and the tray stands beside it */
+@media(orientation:landscape) and (max-height:500px) and (min-width:560px){h1{position:absolute;clip-path:inset(50%)}header{flex-wrap:nowrap;padding:4px 16px}#topic{order:0;flex:1}
+#left{flex-direction:row;flex-wrap:wrap;align-items:stretch;justify-content:center}#wrap{border-bottom:10px solid var(--wood);border-radius:5px 0 0 5px}#live{flex:1 0 100%}
+#tools{display:grid;grid-template-columns:repeat(4,44px);align-content:space-evenly;background:var(--wood);border-radius:0 6px 6px 0;box-shadow:none}#pens,#mic,#done{grid-column:1/-1}#pens{margin:0}#mic{order:1}#done{order:2;margin:0}}
 </style></head><body>
 <header><h1 data-i="h1">Bảng giảng</h1><input id="topic" data-p="topic" data-a="topicA" maxlength="200">
 <select id="level" data-a="levelA"><option value="kid" data-i="kid"></option><option value="student" data-i="student" selected></option><option value="peer" data-i="peer"></option></select>
@@ -124,7 +132,7 @@ main{grid-template-columns:minmax(0,1fr);padding:0 16px;gap:8px}#left{justify-co
 <div id="wrap"><canvas id="cv" data-a="board"></canvas><canvas id="top" aria-hidden="true"></canvas><div id="ring" hidden></div><div id="hint" data-i="hint"></div><button id="demo" class="go" data-i="demo"></button></div>
 <div id="tools">
 <button id="mic" hidden></button>
-<select id="lang" data-a="micLang" hidden><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="zh">中文</option><option value="hi">हिन्दी</option></select>
+<label id="langL" hidden><span data-i="micLang"></span><select id="lang" data-a="micLang"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="zh">中文</option><option value="hi">हिन्दी</option></select></label>
 <span id="pens"></span>
 <button class="ic" data-tool="text" data-a="text"><svg class="i" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
 <button class="ic" data-tool="arrow" data-a="arrow"><svg class="i" viewBox="0 0 24 24"><path d="M4 20L20 4M10 4h10v10"/></svg></button>
@@ -165,8 +173,8 @@ main{grid-template-columns:minmax(0,1fr);padding:0 16px;gap:8px}#left{justify-co
 </div></aside></main>
 <section class="sheet" id="rep" hidden data-a="result"><div>
 <div id="remark"><b data-i="remark"></b><p id="verdict" role="status"></p></div>
-<div class="bar"><button id="stop" data-i="stop"></button><button id="retry" data-i="retry"></button><button id="hand" class="go" data-i="hand" hidden></button><button id="back" class="go" data-i="back"></button><button id="copy" data-i="copy"></button><button id="fresh" data-i="fresh"></button></div>
-<p id="demoNote" data-i="demoNote" hidden></p><div id="cols"><div><img id="shot" data-alt="shot" alt=""><canvas id="film" width="1200" height="750" hidden></canvas><p id="cap" hidden></p><div id="reel"><button id="play"></button><input type="range" id="seek" min="0" step="100" data-a="seekA"><span id="clock"></span></div><div id="recap"></div></div><div id="judge"></div></div>
+<div class="bar"><button id="stop" data-i="stop"></button><button id="retry" data-i="retry"></button><button id="share" class="go" data-i="share" hidden></button><button id="hand" class="go" data-i="hand" hidden></button><button id="handPic" class="go" data-i="handPic" hidden></button><button id="back" class="go" data-i="back"></button><button id="copy" data-i="copy"></button><button id="fresh" data-i="fresh"></button></div>
+<p id="demoNote" data-i="demoNote" hidden></p><div id="cols"><div><img id="shot" data-alt="shot" alt=""><canvas id="film" width="1200" height="750" hidden></canvas><p id="cap" hidden></p><div id="reel"><button id="play"></button><input type="range" id="seek" min="0" step="100" data-a="seekA"><span id="clock"></span><button id="video" hidden></button></div><div id="recap"></div></div><div id="judge"></div></div>
 </div></section>
 <section class="sheet" id="past" hidden data-a="past"><div><div class="bar"><h2 data-i="past"></h2><button id="pastX" class="go" data-i="close"></button></div><div id="list"></div></div></section>
 <script src="strings.js"></script><script src="demo.js"></script><script src="app.js"></script></body></html>

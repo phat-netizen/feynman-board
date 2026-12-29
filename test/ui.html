@@ -2,11 +2,11 @@
 <script type="module">
 // Drives the whole page with a fake Claude and a fake mic. Serve the repo root (python -m http.server) and open
 // /test/ui.html; the title and window.result say PASS or FAIL. Add ?lang=en for the English screen,
-// or ?plain for the web page without Claude.
-const query = new URLSearchParams(location.search), plain = query.has('plain'), lang = query.get('lang') || 'vi', en = lang === 'en';
+// ?plain for the web page without Claude, or ?phone for that page on a small screen.
+const query = new URLSearchParams(location.search), phone = query.has('phone'), plain = phone || query.has('plain'), lang = query.get('lang') || 'vi', en = lang === 'en';
 localStorage.clear(); localStorage.setItem('feynman-ui', JSON.stringify(lang));
 const calls = [], h = {}, wait = ms => new Promise(r => setTimeout(r, ms)), ok = (c, m) => { if (!c) throw Error(m); };
-const until = async (f, m) => { for (let i = 0; i < 60; i++) { if (f()) return; await wait(150); } throw Error(m); };
+const until = async (f, m) => { for (let i = 0; i < 80; i++) { if (f()) return; await wait(150); } throw Error(m); };
 const sample = () => {}; sample.limits = async () => ({ images: { maxCount: 5 } });
 sample.json = async (p, o) => { calls.push({ p, o }); await wait(80);
   if (p.includes('"mood"')) return { mood: 'ask', text: en ? 'What does DNS actually hand back?' : 'DNS trả về cho mình cái gì vậy bạn?', group: 2 };
@@ -15,8 +15,10 @@ sample.json = async (p, o) => { calls.push({ p, o }); await wait(80);
     : { verdict: 'Bạn nắm luồng chính nhưng nhầm vai trò của DNS.', progress: [], wrong: [{ quote: 'DNS mã hoá request', why: 'DNS chỉ đổi tên miền ra địa chỉ IP.', correct: 'TLS mới mã hoá.' }], missing: [{ point: 'Bước mở kết nối TCP', why: 'Request cần kết nối trước.' }], confusing: [], delivery: ['Vẽ mũi tên trước khi có hộp server.'], solid: ['Request và response'], reteach: ['DNS: nó trả về cái gì?'] };
   return { understood: [en ? 'The browser asks DNS, then talks to the server.' : 'Trình duyệt hỏi DNS rồi nói chuyện với server.', '<img src=x>'], unclear: [] }; };
 const dict = { onPartial: f => h.p = f, onFinal: f => h.f = f, onState: f => h.s = f, start: async () => h.s({ state: 'listening' }), stop: async () => h.s({ state: 'idle', reason: 'stopped' }) };
+let saved = null; const downloads = { save: async f => { saved = f; } };
+if (phone) Object.assign(f.style, { width: '390px', height: '844px' });
 const w = f.contentWindow, d = f.contentDocument, html = (await (await fetch('/public/index.html')).text()).replace('<head>', '<head><base href="/public/">');
-w.claude = { use: async n => ({ sample: plain ? null : sample, dictation: dict })[n] ?? null };
+w.claude = { use: async n => ({ sample: plain ? null : sample, dictation: phone ? null : dict, downloads })[n] ?? null };
 d.open(); d.write(html); d.close();
 const $ = i => d.getElementById(i);
 try {
@@ -24,17 +26,26 @@ try {
   $('demo').click(); await until(() => d.querySelector('#judge .bad button') && !$('film').hidden, 'example plays'); ok(!$('demoNote').hidden && $('retry').hidden && $('hand').hidden, 'example is marked');
   if (location.hash === '#demo') { await wait(9000); throw Error('stopped at demo'); }
   $('back').click(); ok($('rep').hidden && !$('topic').value && !$('demo').hidden && !localStorage.getItem('feynman-past'), 'example leaves nothing behind');
-  if (plain) {
-    let copied = ''; Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async s => { copied = s; } } });
-    $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => d.querySelector('#judge ol'), 'copy steps'); ok($('retry').hidden && $('copy').hidden && !$('hand').hidden, 'only copying is offered');
-    $('hand').click(); await wait(100); ok(/TEACHER says: "DNS"/.test(copied) && /"wrong"/.test(copied) && !/JSON|undefined|null|student_understood/.test(copied), 'copied prompt: ' + copied);
-    window.result = 'PASS ' + copied; document.title = 'PASS'; throw 0;
-  }
-  const cv = $('cv'); cv.setPointerCapture = () => {};
-  const ev = (type, x, y) => { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new w.PointerEvent(type, { clientX: r.left + x / 1200 * r.width, clientY: r.top + y / 750 * r.height, isPrimary: true, pointerId: 1, pointerType: 'mouse', cancelable: true })); };
+  const cv = $('cv'), [W, H] = phone ? [750, 900] : [1200, 750]; cv.setPointerCapture = () => {};
+  const ev = (type, x, y) => { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new w.PointerEvent(type, { clientX: r.left + x / W * r.width, clientY: r.top + y / H * r.height, isPrimary: true, pointerId: 1, pointerType: 'mouse', cancelable: true })); };
   const drag = (...ps) => { ps.forEach(([x, y], i) => ev(i ? 'pointermove' : 'pointerdown', x, y)); ev('pointerup', ...ps.at(-1)); };
   const use = t => d.querySelector(`[data-tool=${t}]`).click(), pen = i => d.querySelector(`[data-c="${i}"]`).click();
   const write = (x, y, s) => { use('text'); ev('pointerdown', x, y); $('lab').value = s; $('lab').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' })); use('text'); };
+  if (plain) {
+    let copied = '', pic = null, shared = null; Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async s => { copied = s; }, write: async ([c]) => { pic = await createImageBitmap(await c.getType('image/png')); } } });
+    const finish = async () => { $('done').click(); await until(() => !$('hand').hidden && d.querySelector('#judge ol'), 'copy steps'); ok($('retry').hidden && $('copy').hidden, 'only handing over is offered'); };
+    if (phone) {
+      const at = i => $(i).getBoundingClientRect(), rows = () => new Set([...d.querySelectorAll('#tools button')].filter(b => b.offsetParent).map(b => Math.round(b.getBoundingClientRect().top))).size;
+      ok(at('cv').height > at('cv').width && rows() === 2 && at('tools').bottom < 700, `upright: ${rows()} rows, tools end at ${at('tools').bottom}`); ok($('live').textContent, 'says why there is no mic');
+      Object.assign(w.navigator, { canShare: () => true, share: async o => { shared = o; } }); w.matchMedia = () => ({ matches: true });
+    }
+    $('txt').value = 'DNS'; $('say').requestSubmit(); await finish(); ok($('handPic').hidden && $('share').hidden, 'no picture without a drawing'); $('back').click();
+    drag([200, 200], [300, 300], [200, 400]); if (!phone) { $('clear').click(); drag([200, 200], [300, 300]); } await finish(); ok(!$('handPic').hidden && $('share').hidden === !phone, 'the drawing can go along');
+    $('hand').click(); $('handPic').click(); await until(() => copied && pic, 'copies both'); ok(pic.width === W && pic.height === (phone ? 900 : 1520), `picture ${pic.width}x${pic.height}`);
+    ok(/TEACHER says: "DNS"/.test(copied) && /"wrong"/.test(copied) && /attached image/.test(copied) && !/JSON|undefined|null|student_understood/.test(copied), 'copied prompt: ' + copied);
+    if (phone) { copied = ''; $('share').click(); await wait(50); ok(shared.files[0].name === 'board.png' && shared.text === copied && copied, 'shares words and picture'); $('back').click(); Object.assign(f.style, { width: '844px', height: '390px' }); await wait(400); ok($('cv').getBoundingClientRect().height <= 390 && JSON.parse(localStorage.getItem('feynman-lesson')).h === 900, 'on its side the board fits and keeps its shape'); }
+    window.result = 'PASS ' + copied; document.title = 'PASS'; throw 0;
+  }
   $('topic').value = en ? 'What happens when I open a website?' : 'Mở một trang web thì chuyện gì xảy ra?'; $('topic').dispatchEvent(new w.Event('input'));
   use('box'); drag([90, 300], [330, 430]); write(130, 345, 'Browser'); await wait(1600);
   pen(1); use('box'); drag([490, 90], [700, 210]); write(555, 130, 'DNS'); await wait(1600);
@@ -60,7 +71,7 @@ try {
   $('back').click(); $('ui').click(); $('ui').click(); ok(/\(1\)/.test($('pastB').textContent), 'review reminder');
   $('pastB').click(); ok(d.querySelector('#list article b'), 'due label'); ok(d.querySelectorAll('#list article').length === 1, 'past lesson'); d.querySelectorAll('#list button')[1].click();
   ok($('topic').value && !$('log').children.length, 'teach again'); $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => calls.length === 5 && $('judge').textContent, 'second report');
-  ok(/<previous_attempt>/.test(calls[4].p), 'compares with last time'); ok($('pastB').textContent.indexOf('(') < 0, 'reminder cleared'); [...d.querySelectorAll('#judge button')].at(-1).click(); ok($('mood').textContent.includes('DNS') && $('topic').value, 'teach one part'); $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => calls.length === 7 && $('judge').textContent, 'part report'); ok(/re-teaches only one part/.test(calls[6].p) && !/re-teaches/.test(calls[5].p), 'examiner alone knows the part'); $('ui').click(); ok($('done').textContent === (en ? 'Giảng xong' : 'Finish lesson'), 'language switch');
+  ok(/<previous_attempt>/.test(calls[4].p), 'compares with last time'); $('video').click(); await until(() => /^(Lưu|Save)/.test($('video').textContent), 'video is ready'); $('video').click(); await wait(50); ok(/\.(mp4|webm)$/.test(saved.filename) && saved.data.size > 3000, `video ${saved.filename} ${saved.data.size}`); ok($('pastB').textContent.indexOf('(') < 0, 'reminder cleared'); [...d.querySelectorAll('#judge button')].at(-1).click(); ok($('mood').textContent.includes('DNS') && $('topic').value, 'teach one part'); $('txt').value = 'DNS'; $('say').requestSubmit(); $('done').click(); await until(() => calls.length === 7 && $('judge').textContent, 'part report'); ok(/re-teaches only one part/.test(calls[6].p) && !/re-teaches/.test(calls[5].p), 'examiner alone knows the part'); $('ui').click(); ok($('done').textContent === (en ? 'Giảng xong' : 'Finish lesson'), 'language switch');
   $('ui').click(); window.result = 'PASS\n' + p.match(/<transcript>[^]*?<\/transcript>/)[0];
 } catch (e) { if (e) window.result = 'FAIL ' + e.message; }
 document.title = window.result.slice(0, 40);

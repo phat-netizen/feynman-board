@@ -9,16 +9,21 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 
 const MCP = process.argv.includes('--mcp'), OPEN = !process.argv.includes('--no-open');
-const VERSION = JSON.parse(await readFile(new URL('package.json', import.meta.url))).version;
+const { version: VERSION, homepage } = JSON.parse(await readFile(new URL('package.json', import.meta.url)));
 const FIRST_PORT = Number(process.env.FEYNMAN_PORT) || 4747;
 const MODEL = { student: process.env.FEYNMAN_STUDENT || 'haiku', judge: process.env.FEYNMAN_JUDGE || 'opus' };
 for (const m of Object.values(MODEL)) if (!/^[\w.:/[\]-]+$/.test(m)) { console.error(`Bad model name: ${m}`); process.exit(1); }
-const FILES = { '/': 'index.html', '/app.js': 'app.js', '/strings.js': 'strings.js', '/demo.js': 'demo.js', '/local.js': 'local.js', '/icon.svg': 'icon.svg', '/manifest.webmanifest': 'manifest.webmanifest' };
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' };
+const FILES = { '/': 'index.html', '/app.js': 'app.js', '/strings.js': 'strings.js', '/demo.js': 'demo.js', '/local.js': 'local.js', '/icon.svg': 'icon.svg', '/manifest.webmanifest': 'manifest.webmanifest', '/card.jpg': 'card.jpg' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', webmanifest: 'application/manifest+json', jpg: 'image/jpeg' };
 
+// What chat apps and social sites show when someone sends the link. They need full addresses.
+const PITCH = 'Học bằng cách giảng lại: vừa vẽ vừa nói trên bảng phấn, rồi AI chỉ ra chỗ bạn hiểu sai. Mở link là dùng được, không cần cài hay tạo tài khoản.';
+const CARD = `<meta name="description" content="${PITCH}"><meta property="og:type" content="website"><meta property="og:locale" content="vi_VN"><meta property="og:url" content="${homepage}">
+<meta property="og:title" content="Bảng giảng Feynman"><meta property="og:description" content="${PITCH}"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="${homepage}card.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Bảng phấn vẽ trái đất quanh mặt trời, một học sinh giơ tay hỏi">`;
 const load = async (path, web = '') => {
   const body = await readFile(new URL('public/' + FILES[path], import.meta.url));
-  return path !== '/' ? body : String(body).replace('<script src="strings.js">', web + '<script src="local.js"></script>$&').replace('</title>', '$&\n<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">');
+  return path !== '/' ? body : String(body).replace('<script src="strings.js">', web + '<script src="local.js"></script>$&').replace('</title>', '$&\n<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">' + (web && CARD));
 };
 const BUILD = process.argv.indexOf('--build');
 if (BUILD > 0) {

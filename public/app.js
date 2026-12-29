@@ -1,12 +1,14 @@
 {
-const $ = id => document.getElementById(id), W = 1200, H = 750, KEY = 'feynman-lesson', PAST = 'feynman-past', UI = 'feynman-ui';
+const $ = id => document.getElementById(id), KEY = 'feynman-lesson', PAST = 'feynman-past', UI = 'feynman-ui';
 const PENS = [['white', '#ffffff'], ['yellow', '#ffd84d'], ['pink', '#ff9d9d'], ['blue', '#8fd0ff']];
-const blank = () => ({ id: Date.now(), topic: '', level: 'student', src: '', focus: '', t0: Date.now(), last: 0, page: 0, strokes: [], ops: [], log: [], asked: -1, report: null });
+// A narrow screen gets a tall board, so chalk text stays readable. A lesson keeps the board it was drawn on.
+const newBoard = () => innerWidth < 560 ? { w: 750, h: 900 } : { w: 1200, h: 750 };
+const blank = () => ({ ...newBoard(), id: Date.now(), topic: '', level: 'student', src: '', focus: '', t0: Date.now(), last: 0, page: 0, strokes: [], ops: [], log: [], asked: -1, report: null });
 let S = blank();
-try { const o = JSON.parse(localStorage.getItem(KEY)); if (o?.strokes) { S = { ...blank(), ...o, t0: Date.now() - o.last }; if (!S.report?.j?.verdict) S.report = null; } } catch {}
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o?.strokes) { S = { ...blank(), w: 1200, h: 750, ...o, t0: Date.now() - o.last }; if (!S.report?.j?.verdict) S.report = null; } } catch {}
 const stored = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 let ui = stored(UI, navigator.language?.startsWith('vi') ? 'vi' : 'en'), T = STRINGS[ui] || STRINGS.en;
-let saveT;
+let saveT, W = S.w, H = S.h;
 const now = () => S.last = Date.now() - S.t0;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 500); };
 const flush = () => { if (!S.demo) try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { note(T.noSave); } };
@@ -43,10 +45,13 @@ const redraw = () => {
   g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); live().forEach(s => stroke(g, s));
   ring(); $('hint').hidden = S.strokes.length > 0; $('demo').hidden = S.strokes.length + S.log.length > 0; $('undo').disabled = !S.ops.length;
 };
+const FLAT = matchMedia('(orientation:landscape) and (max-height:500px) and (min-width:560px)'); // a phone on its side: the tray stands beside the board
 const size = () => {
-  const f = $('left'), rest = $('tools').offsetHeight + $('live').offsetHeight + 60;
-  const w = Math.max(200, Math.min(f.clientWidth - 20, innerWidth <= 900 ? 1e4 : (f.clientHeight - rest) * W / H));
-  $('wrap').style.width = w + 'px'; $('wrap').style.height = w * H / W + 'px'; $('tools').style.width = w + 20 + 'px';
+  if (!S.strokes.length) Object.assign(S, newBoard()); W = S.w; H = S.h;
+  const f = $('left'), flat = FLAT.matches, rest = $('tools').offsetHeight + $('live').offsetHeight + 60;
+  const room = flat ? document.documentElement.clientHeight - 28 : innerWidth <= 900 ? 1e4 : f.clientHeight - rest;
+  const w = Math.max(200, Math.min(f.clientWidth - 20 - (flat ? $('tools').offsetWidth : 0), room * W / H));
+  $('wrap').style.width = w + 'px'; $('wrap').style.height = w * H / W + 'px'; $('tools').style.width = flat ? '' : w + 20 + 'px';
   for (const c of [cv, top]) { c.width = Math.round(w * devicePixelRatio); c.height = Math.round(w * H / W * devicePixelRatio); }
   redraw();
 };
@@ -85,7 +90,7 @@ const shape = (k, a, b) => {
 const add = s => { s.t1 = now(); s.id = S.strokes.length; S.strokes.push(s); S.ops.push({ k: 'pen', ids: [s.id] }); };
 const label = p => {
   const i = document.createElement('input'); i.id = 'lab'; i.maxLength = 80; i.setAttribute('aria-label', T.text);
-  i.style.left = Math.min(p[0] / W * 100, 60) + '%'; i.style.top = p[1] / H * 100 + '%'; $('wrap').append(i); i.focus();
+  const room = $('wrap').clientWidth; i.style.left = Math.max(0, Math.min(p[0] / W * room, room - 240)) + 'px'; i.style.top = p[1] / H * 100 + '%'; $('wrap').append(i); i.focus();
   let over = false;
   const end = keep => {
     if (over) return; over = true; const tx = i.value.trim(); i.remove(); if (!keep || !tx) return;
@@ -176,18 +181,24 @@ const script = (from = -1) => {
     return (mark ? '--- NEW PART ---\n' : '') + mmss(e.t) + ' ' + l + '\n';
   }).join('');
 };
-const picture = page => new Promise(ok => {
-  const c = document.createElement('canvas'), x = c.getContext('2d'), ss = S.strokes.filter(s => s.page === page && !s.gone); c.width = W; c.height = H;
-  x.fillStyle = '#204b3f'; x.fillRect(0, 0, W, H); ss.forEach(s => stroke(x, s));
-  x.font = '600 18px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  for (const n of new Set(ss.map(s => s.g))) {
-    const b = groupBox(ss.filter(s => s.g === n)), px = Math.max(14, b[0] - 14), py = Math.max(14, b[1] - 14);
-    x.fillStyle = '#d92c20'; x.beginPath(); x.arc(px, py, 13, 0, 7); x.fill(); x.fillStyle = '#fff'; x.fillText(n, px, py + 1);
-  }
+const pages = () => [...new Set(S.strokes.filter(s => !s.gone).map(s => s.page))];
+// Several boards go into one picture, laid out close to a square because AI apps shrink long pictures.
+const picture = (...ps) => new Promise(ok => {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), n = Math.max(1, Math.round(Math.sqrt(ps.length * H / W))), many = ps.length > 1;
+  c.width = Math.min(n, ps.length) * (W + 20) - 20; c.height = Math.ceil(ps.length / n) * (H + 20) - 20;
+  ps.forEach((page, i) => {
+    const ss = S.strokes.filter(s => s.page === page && !s.gone); x.setTransform(1, 0, 0, 1, i % n * (W + 20), Math.floor(i / n) * (H + 20));
+    x.fillStyle = '#204b3f'; x.fillRect(0, 0, W, H); ss.forEach(s => stroke(x, s));
+    x.font = '600 18px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; if (many) x.fillText(`board ${page + 1}`, W - 50, H - 20);
+    for (const n of new Set(ss.map(s => s.g))) {
+      const b = groupBox(ss.filter(s => s.g === n)), px = Math.max(14, b[0] - 14), py = Math.max(14, b[1] - 14);
+      x.fillStyle = '#d92c20'; x.beginPath(); x.arc(px, py, 13, 0, 7); x.fill(); x.fillStyle = '#fff'; x.fillText(n, px, py + 1);
+    }
+  });
   c.toBlob(ok, 'image/png');
 });
-const ABOUT = `The board is ${W}x${H} with the origin at the top left. The numbers in red circles on the image are group numbers in drawing order; the teacher did not draw those circles. Speech was transcribed by a machine, so it can contain misheard words and mangled technical terms: read them by context and never treat a transcription slip as the teacher's mistake.`;
-const lesson = from => `Topic: ${S.topic || '(not given)'}\n${ABOUT}\n\n<transcript>\n${script(from)}</transcript>`;
+const about = () => `The board is ${W}x${H} with the origin at the top left. The numbers in red circles on the image are group numbers in drawing order; the teacher did not draw those circles. Speech was transcribed by a machine, so it can contain misheard words and mangled technical terms: read them by context and never treat a transcription slip as the teacher's mistake.`;
+const lesson = from => `Topic: ${S.topic || '(not given)'}\n${about()}\n\n<transcript>\n${script(from)}</transcript>`;
 const LEVEL = { kid: 'a curious 12-year-old', student: 'a bright first-year university student', peer: 'a smart professional from an unrelated field' };
 const STUDENT = () => `You play ${LEVEL[S.level] || LEVEL.student} who knows NOTHING about this topic and is listening to a lesson. You know only everyday life and exactly what the transcript and the board image contain.
 - Never use expert knowledge you happen to have. If the teacher says something you suspect is wrong by the textbook, do not correct it and do not hint at it: understand it exactly as it was taught.
@@ -264,8 +275,10 @@ $('mic').onclick = () => {
   if (micState !== 'idle') return mic.stop().catch(() => {});
   note(''); mic.start({ language: $('lang').value }).catch(e => note(T.micErr[e?.code] || ''));
 };
+const noMic = () => { if (mic === false) { $('live').textContent = window.SpeechRecognition || window.webkitSpeechRecognition ? T.noMic : T.noMicTry; $('live').removeAttribute('aria-hidden'); } };
+if (innerWidth <= 900 || FLAT.matches) $('say').after($('langL')); // no room for it in a phone's tray
 cap('dictation').then(d => {
-  if (!(mic = d)) return; $('mic').hidden = $('lang').hidden = false;
+  if (!(mic = d || false)) return noMic(); $('mic').hidden = $('langL').hidden = false;
   d.onPartial(({ text }) => { if (text && phraseAt === null) phraseAt = now(); $('live').textContent = text.slice(-160); if (text) poke(); });
   d.onFinal(({ text }) => { if (!echo(text)) speak(text, phraseAt ?? now()); phraseAt = null; $('live').textContent = ''; });
   d.onState(({ state, reason }) => {
@@ -275,7 +288,7 @@ cap('dictation').then(d => {
   });
 });
 cap('sample').then(async s => {
-  settled = true; if (!s) { ready(); $('react').hidden = true; if (!S.log.length) mood('idle', hello()); return; }
+  settled = true; if (!s) { ready(); $('react').hidden = true; if (!S.log.some(e => e.k === 'stu')) mood('idle', hello()); return; }
   canSee = (await s.limits().catch(() => null))?.images?.maxCount || 0; sample = s; GAP = s.gap || GAP; ready(); poke();
 });
 ready();
@@ -287,8 +300,9 @@ const str = v => typeof v === 'string' ? v : '';
 const block = (into, title, items, cls) => { if (!items.length) return; const d = el('div', '', el('h2', title), el('ul', '', ...items)); d.className = cls || ''; $(into).append(d); };
 const item = (q, ...rest) => el('li', '', ...(str(q) ? [el('q', q)] : []), ...rest.filter(str).map(t => el('span', t)));
 const act = (t, f) => { const n = el('button', t); n.onclick = () => f(n); return n; };
-// Replay: the board, pointer and words as they happened, at double speed and without the silences.
-const film = { t: 0, marks: [], last: 0 };
+// Replay: the board, pointer and words as they happened, faster than life and without the silences.
+const film = { t: 0, marks: [], last: 0, rec: null };
+const lasts = e => e.text ? Math.max(1500, e.text.length * 70) : e.d || 600;
 const filmEnd = () => Math.max(1, ...film.marks.map(m => m[1]));
 const frame = () => {
   const c = $('film').getContext('2d'), t = film.t, log = S.log.filter(e => e.t <= t).sort((a, b) => a.t - b.t);
@@ -301,24 +315,69 @@ const frame = () => {
   const p = log.findLast(e => e.k === 'point' && e.p && t < e.t + e.d + 500);
   if (p) { const q = p.p[Math.min(p.p.length - 1, Math.floor(p.p.length * (t - p.t) / (p.d || 1)))]; c.fillStyle = '#ff4d3d'; c.beginPath(); c.arc(q[0], q[1], 12, 0, 7); c.fill(); }
   const w = log.findLast(e => e.k === 'say' || e.k === 'stu');
-  $('cap').textContent = w ? `${w.k === 'stu' ? T.pupil : T.you}: ${w.text}` : ''; $('seek').value = t; $('seek').setAttribute('aria-valuetext', mmss(t)); $('clock').textContent = mmss(t);
+  $('cap').textContent = w ? `${w.k === 'stu' ? T.pupil : T.you}: ${w.text}` : ''; $('seek').value = t; $('clock').textContent = mmss(Math.max(0, t)); $('seek').setAttribute('aria-valuetext', $('clock').textContent);
+  if (film.rec) { shoot(w); reel(); }
 };
-const halt = () => { cancelAnimationFrame(film.on); film.on = 0; $('play').textContent = T.play; };
+const halt = () => { cancelAnimationFrame(film.on); film.on = 0; $('play').textContent = T.play; if (film.rec) { film.rec.done = film.t >= filmEnd() + HOLD; film.rec.stop(); film.rec = null; reel(); } };
 const seek = t => { film.t = Math.max(0, t); $('shot').hidden = true; $('film').hidden = $('cap').hidden = false; frame(); };
 const tick = n => {
   if ($('rep').hidden) return halt();
-  let t = film.t + Math.min(100, n - film.last) * 2; film.last = n;
-  if (!film.marks.some(m => m[0] <= t && t < m[1])) t = Math.max(t, Math.min(...film.marks.map(m => m[0]).filter(x => x > t), filmEnd()) - 300);
-  film.t = Math.min(t, filmEnd()); frame();
-  if (film.t >= filmEnd()) return halt(); film.on = requestAnimationFrame(tick);
+  const end = filmEnd() + (film.rec ? HOLD : 0);
+  let t = film.t + Math.min(100, n - film.last) * (film.rec ? 1.2 : 2); film.last = n;
+  if (t > 0 && !film.marks.some(m => m[0] <= t && t < m[1])) t = Math.max(t, Math.min(...film.marks.map(m => m[0]).filter(x => x > t), filmEnd()) - 300);
+  film.t = Math.min(t, end); frame();
+  if (film.t >= end) return halt(); film.on = requestAnimationFrame(tick);
 };
 const play = () => { halt(); if (film.t >= filmEnd()) film.t = 0; seek(film.t); film.last = performance.now(); film.on = requestAnimationFrame(tick); $('play').textContent = T.pause; };
 $('play').onclick = () => film.on ? halt() : play();
 $('seek').oninput = () => { halt(); seek(+$('seek').value); };
+// The lesson as a silent video to post: topic, board, captions.
+// shortcut: MediaRecorder films in real time, so 5 minutes of teaching take about 4; use WebCodecs if people find that long.
+const HOLD = 1800, VIDEO = window.MediaRecorder && window.Intl?.Segmenter && HTMLCanvasElement.prototype.captureStream && ['video/mp4;codecs=avc1.42E028', 'video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+let saver = null, clip = null;
+const fold = (x, text, max) => {
+  const out = [''];
+  for (const { segment: s } of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)) { if (/[\p{L}\p{N}]/u.test(s) && x.measureText(out.at(-1) + s).width > max) out.push(''); out[out.length - 1] += s; }
+  return out.map(l => l.trim());
+};
+const big = () => W > 1000 ? 42 : 32; // caption size: readable when a feed shrinks the video to a phone's width
+const shoot = e => {
+  const x = film.x, u = big(), line = (t, y) => x.fillText(t, u, y), tone = (c, y, h) => { x.fillStyle = c; x.fillRect(0, y, W, h); };
+  tone('#efb93f', 0, 2 * u); tone('#7a4a22', 2 * u, H + 16); x.drawImage($('film'), 0, 2 * u + 6); tone('#fff', H + 2 * u + 16, 4 * u + 16);
+  x.textBaseline = 'middle'; x.font = `600 ${u}px Mali, cursive`; x.fillStyle = '#2a1b02'; const title = fold(x, S.topic || T.h1, W - 3 * u); line(title[0] + (title[1] ? '…' : ''), u + 2);
+  if (!e) return; x.font = `500 ${u}px Mali, cursive`; x.fillStyle = e.k === 'stu' ? '#4327a0' : '#211c38';
+  const l = fold(x, (e.k === 'stu' ? T.pupil + ': ' : '') + e.text, W - 2 * u), n = Math.ceil(l.length / 3), k = Math.min(n - 1, Math.floor((film.t - e.t) / lasts(e) * n)) * 3; // long speech turns the page
+  l.slice(k, k + 3).forEach((t, i) => line(t, H + 3 * u + 14 + i * 1.25 * u));
+};
+const reel = () => {
+  $('video').textContent = film.rec ? T.filming(Math.max(0, Math.min(99, Math.round(film.t / filmEnd() * 100)))) : clip ? T.saveVideo : T.video;
+  $('video').classList.toggle('go', !!clip); $('play').disabled = $('seek').disabled = !!film.rec;
+};
+const record = () => {
+  const c = document.createElement('canvas'), parts = []; c.width = W; c.height = H + 6 * big() + 32; film.x = c.getContext('2d');
+  const r = new MediaRecorder(c.captureStream(30), { mimeType: VIDEO, videoBitsPerSecond: 2.5e6 });
+  const away = () => document.hidden ? r.pause() : r.resume(); // a hidden tab draws nothing
+  r.ondataavailable = e => parts.push(e.data);
+  r.onstop = () => {
+    document.removeEventListener('visibilitychange', away); const broke = film.rec === r; if (!broke && !r.done) return; // the teacher cancelled
+    const b = new Blob(parts, { type: VIDEO.split(';')[0] }); if (b.size && !broke) clip = b; else sorry(); reel();
+  };
+  document.addEventListener('visibilitychange', away); r.start(); play(); film.rec = r; film.t = -HOLD; frame(); // the encoder drops frames while it warms up
+};
+const sorry = () => { halt(); $('cap').hidden = false; $('cap').textContent = T.noVideo; };
+$('video').onclick = async () => {
+  if (film.rec) return halt();
+  try {
+    if (!clip) return record();
+    const name = S.topic.replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 80) || T.h1;
+    await saver.save({ filename: `${name}.${clip.type.slice(6)}`, data: clip });
+  } catch (e) { if (e?.name !== 'AbortError' && e?.code !== 'declined') sorry(); }
+};
+cap('downloads').then(d => { if (VIDEO && d) { saver = d; $('video').hidden = !film.marks.length; } });
 const loadFilm = old => {
-  halt(); film.t = 0; $('film').hidden = $('cap').hidden = true; $('reel').hidden = old;
-  film.marks = [...S.log.map(e => [e.t, e.t + (e.text ? Math.max(1500, e.text.length * 70) : e.d || 600)]), ...S.strokes.map(s => [s.t, s.t1 + 1])];
-  $('seek').max = Math.ceil(filmEnd() / 100) * 100; $('seek').value = 0; $('clock').textContent = mmss(filmEnd());
+  halt(); film.t = 0; clip = null; $('film').width = W; $('film').height = H; $('film').hidden = $('cap').hidden = true; $('reel').hidden = old;
+  film.marks = [...S.log.map(e => [e.t, e.t + lasts(e)]), ...S.strokes.map(s => [s.t, s.t1 + 1])];
+  $('seek').max = Math.ceil(filmEnd() / 100) * 100; $('seek').value = 0; $('clock').textContent = mmss(filmEnd()); $('video').hidden = !saver || !film.marks.length; reel();
 };
 // The moment a quoted sentence was said.
 const moment = q => { const n = norm(str(q)); return n.length > 3 && S.log.find(e => { const s = e.k === 'say' ? norm(e.text) : ''; return s.includes(n) || (s.length > 12 && n.includes(s)); }); };
@@ -343,7 +402,9 @@ const show = async (rep = S.report, old = false) => {
   $('judge').append(el('p', T.caveat));
 };
 let grading = null, viewing = null;
-const buttons = on => { $('stop').hidden = !on; for (const b of ['retry', 'back', 'copy', 'fresh']) $(b).hidden = on || (b === 'retry' && (!!viewing || S.demo || !sample)); $('copy').hidden ||= !(viewing || S.report)?.j; $('hand').hidden = on || !!viewing || !!S.report?.j || !S.log.some(e => e.k === 'say'); $('demoNote').hidden = !S.demo || !!viewing; $('copy').disabled = !(viewing || S.report)?.j; ready(); };
+const buttons = on => { $('stop').hidden = !on; for (const b of ['retry', 'back', 'copy', 'fresh']) $(b).hidden = on || (b === 'retry' && (!!viewing || S.demo || !sample)); $('copy').hidden ||= !(viewing || S.report)?.j; $('demoNote').hidden = !S.demo || !!viewing; $('copy').disabled = !(viewing || S.report)?.j; ready();
+  const out = !on && !viewing && !S.report?.j && spoken(); $('rep').classList.toggle('out', out); $('hand').hidden = !out; $('handPic').hidden = $('share').hidden = true; $('back').classList.toggle('go', !out); if (out) offer(); };
+const spoken = () => S.log.some(e => e.k === 'say');
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const previous = () => S.topic.trim() && past().find(p => p.id !== S.id && !p.focus && same(p.topic, S.topic));
 const examiner = (text, r, last) => `You are an examiner with deep expertise in the topic, helping someone who learns by the Feynman technique: they just taught what they know to a student who knew nothing. The original transcript is the main evidence. What the student understood is only a secondary clue, because a student can silently repair the teacher's mistakes.
@@ -373,19 +434,29 @@ Sort what you find:
 - "delivery": drawing order, pointing, and whether speech matched the drawing, based on the timestamps.
 - "solid": taught correctly and clearly. "reteach": 1 to 3 parts worth teaching again, each with a self-check question.
 Use empty arrays when there is nothing worth saying; do not invent faults, no polite praise. Write in the teacher's language and address them directly (in Vietnamese: "bạn").`;
-// Without Claude on the page, or when it fails, the lesson can still be graded in any AI chat.
-const forChat = () => `${examiner(lesson() + '\n\nThere is no image; rely on the stroke descriptions.', null, previous())}
+// Without Claude on the page, or when it fails, the lesson can still be graded in any AI chat: the words, plus a picture of the board.
+const forChat = () => `${examiner(lesson() + (pages().length ? `\n\nThe attached image shows ${pages().length > 1 ? 'the numbered boards' : 'the board'} at the end of the lesson. Handwriting and freehand drawings can only be read there. If you see no image, do not grade yet and do not guess what was drawn: ask me to paste it.` : '\n\nThere is no image; rely on the stroke descriptions.'), null, previous())}
 
-Answer in plain, readable text. Start with two or three sentences on what a complete beginner would have understood from this lesson and where they would be lost. Then give a short heading for each kind of finding that is not empty. End by playing that beginner: ask me one question about the weakest part.`;
-const handOver = async () => {
-  S.report = null; save();
-  if (S.log.some(e => e.k === 'say')) await show(); else loadFilm(false);
-  buttons(false); $('verdict').textContent = S.log.some(e => e.k === 'say') ? T.handOver : T.noWords;
-  if (S.log.some(e => e.k === 'say')) $('judge').replaceChildren(el('ol', '', ...T.handSteps.map(t => el('li', t))));
+Answer in plain, readable text. Start with two or three sentences on what a complete beginner would have understood from this lesson and where they would be lost. Then give a short heading, in the teacher's language, for each kind of finding that is not empty. End by playing that beginner: ask me one question about the weakest part.`;
+const handOver = async () => { S.report = null; save(); await show(); buttons(false); $('verdict').textContent = spoken() ? T.handOver : T.noWords; };
+let pic = null, noShare = false;
+const offer = async () => {
+  const mine = S, n = pages(); pic = n.length ? new File([await picture(...n)], 'board.png', { type: 'image/png' }) : null;
+  if (S !== mine || $('hand').hidden) return;
+  const share = !!pic && !noShare && matchMedia('(pointer:coarse)').matches && !!navigator.canShare?.({ files: [pic] });
+  $('handPic').hidden = !pic; $('share').hidden = !share; for (const b of ['hand', 'handPic']) $(b).classList.toggle('go', !share);
+  $('judge').replaceChildren(...(sample ? [el('p', T.handElse)] : []), el('ol', '', ...(share ? T.stepsShare : pic ? T.stepsPic : T.steps).map(t => el('li', t))));
+};
+const blink = b => { b.textContent = T.copied; setTimeout(() => b.textContent = T[b.dataset.i], 1500); };
+// The words are copied as well: some apps take only the picture from a share.
+$('share').onclick = () => { const text = forChat(); navigator.clipboard?.writeText(text).catch(() => {}); navigator.share({ files: [pic], text }).catch(e => { if (e.name !== 'AbortError') { noShare = true; offer(); } }); };
+$('handPic').onclick = async () => {
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pic })]); blink($('handPic')); }
+  catch { if ($('judge').querySelector('img')) return; const i = new Image(); i.src = URL.createObjectURL(pic); i.alt = T.shot; $('judge').prepend(el('p', T.noCopyPic), i); }
 };
 $('hand').onclick = async () => {
   const t = forChat();
-  try { await navigator.clipboard.writeText(t); $('hand').textContent = T.copied; setTimeout(() => $('hand').textContent = T.hand, 1500); }
+  try { await navigator.clipboard.writeText(t); blink($('hand')); }
   catch { const b = document.createElement('textarea'); b.readOnly = true; b.rows = 8; b.value = t; b.setAttribute('aria-label', T.hand); $('judge').prepend(el('p', T.noCopy), b); b.focus(); b.select(); }
 };
 const grade = async () => {
@@ -396,10 +467,9 @@ const grade = async () => {
   try {
     if (micState !== 'idle') await mic.stop().catch(() => {});
     S.report = null; await show();
-    if (!S.log.some(e => e.k === 'say')) { $('verdict').textContent = T.noWords; return; }
-    const pages = [...new Set(S.strokes.filter(s => !s.gone).map(s => s.page))].slice(-canSee || Infinity);
-    const images = canSee && pages.length ? await Promise.all(pages.map(picture)) : undefined;
-    const text = lesson() + (images ? `\n\nThe attached images show how these boards looked at the end: ${pages.map(p => p + 1).join(', ')}.` : '\n\nThere is no image; rely on the stroke descriptions.');
+    if (!spoken()) { $('verdict').textContent = T.noWords; return; }
+    const seen = pages().slice(-canSee || Infinity), images = canSee && seen.length ? await Promise.all(seen.map(p => picture(p))) : undefined;
+    const text = lesson() + (images ? `\n\nThe attached images show how these boards looked at the end: ${seen.map(p => p + 1).join(', ')}.` : '\n\nThere is no image; rely on the stroke descriptions.');
     const r = await sample.json(`${STUDENT()}\n\n${text}\n\nThe lesson is over. Write it back exactly as you understood it, even where it felt odd. Reply with only this JSON:\n{"understood":["one sentence per idea, in lesson order"],"unclear":["what is still vague; may be empty"]}`, { images, signal: ctl.signal });
     S.report = { r }; await show(); $('verdict').textContent = T.judging;
     const last = previous(), j = await sample.json(`${examiner(text, r, last)} Reply with only this JSON:
@@ -413,7 +483,7 @@ const grade = async () => {
 $('done').onclick = $('retry').onclick = grade;
 $('stop').onclick = () => grading?.abort();
 $('back').onclick = () => { $('rep').hidden = true; viewing = null; if (S.demo) start($('back'), T.back); };
-$('demo').onclick = () => { const own = { topic: S.topic, level: S.level, src: S.src }; S = { ...blank(), ...own, ...DEMO(ui) }; viewing = ringG = null; fields(); redraw(); $('rep').hidden = false; $('rep').scrollTop = 0; buttons(false); show().then(play); };
+$('demo').onclick = () => { const own = { topic: S.topic, level: S.level, src: S.src }; S = { ...blank(), ...own, ...DEMO(ui, newBoard()) }; viewing = ringG = null; fields(); size(); $('rep').hidden = false; $('rep').scrollTop = 0; buttons(false); show().then(play); };
 $('copy').onclick = async () => {
   $('rep').classList.add('plain'); const plain = [$('judge').innerText, $('recap').innerText]; $('rep').classList.remove('plain');
   try { await navigator.clipboard.writeText([(viewing || S).topic, $('verdict').textContent, ...plain].join('\n\n')); $('copy').textContent = T.copied; } catch { $('copy').textContent = T.noCopy; }
@@ -424,7 +494,7 @@ const start = (b, text, from) => {
   if (S.log.length && !S.report?.j && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = T.sure; setTimeout(() => { delete b.dataset.sure; b.textContent = text; }, 3000); return; }
   busy?.abort(); if (micState !== 'idle') mic.stop().catch(() => {});
   S = { ...blank(), ...(from && { topic: from.topic, level: from.level, src: from.src, focus: from.focus || '' }) }; viewing = ringG = null; flush(); fields(); $('log').replaceChildren();
-  $('rep').hidden = $('past').hidden = true; note(''); mood('idle', hello()); redraw(); if (!from) $('topic').focus();
+  $('rep').hidden = $('past').hidden = true; note(''); mood('idle', hello()); size(); if (!from) $('topic').focus();
 };
 $('fresh').onclick = () => start($('fresh'), T.fresh);
 
@@ -461,9 +531,9 @@ const paint = () => {
   document.querySelectorAll('[data-c]').forEach((b, i) => { b.title = T.pens[i]; b.setAttribute('aria-label', T.pens[i]); });
   $('shot').alt = T.shot; $('mic').textContent = T.mic[micState]; $('log').replaceChildren(); S.log.forEach(addLine);
   const last = S.log.findLast(e => e.k === 'stu'); last ? mood(['ok', 'hmm', 'ask'].includes(last.m) ? last.m : 'idle', last.text) : mood('idle', hello());
-  badge(); voices(); if (!film.on) $('play').textContent = T.play;
+  badge(); voices(); noMic(); reel(); if (!film.on) $('play').textContent = T.play;
 };
-$('ui').onclick = () => { ui = ui === 'vi' ? 'en' : 'vi'; try { localStorage.setItem(UI, JSON.stringify(ui)); } catch {} if (micState === 'idle') $('lang').value = ui; if (S.demo) S = { ...S, ...DEMO(ui) }; paint(); if (S.demo && !$('rep').hidden) show(); };
+$('ui').onclick = () => { ui = ui === 'vi' ? 'en' : 'vi'; try { localStorage.setItem(UI, JSON.stringify(ui)); } catch {} if (micState === 'idle') $('lang').value = ui; if (S.demo) S = { ...S, ...DEMO(ui, S) }; paint(); if (S.demo && !$('rep').hidden) show(); };
 $('lang').value = ui; fields(); paint();
 document.fonts?.load(FONT, 'Aạ').then(redraw).catch(() => {});
 if (S.report?.j) { $('rep').hidden = false; buttons(false); show(); }

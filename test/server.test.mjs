@@ -50,4 +50,5 @@ test('--build writes a complete web page', t => {
   const page = readFileSync(join(dir, 'index.html'), 'utf8'), files = readdirSync(dir);
   assert.match(page, /FEYNMAN_WEB = true.*local\.js.*strings\.js/s);
   for (const [, f] of page.matchAll(/(?:src|href)="([^":]+)"/g)) assert.ok(files.includes(f), f);
+  assert.ok(files.includes(page.match(/og:image" content="https:\/\/\S+\/(card\.\w+)"/)[1]), 'link preview picture');
 });

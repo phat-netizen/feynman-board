@@ -1,5 +1,6 @@
 // A ready-made lesson with one classic mistake, so a newcomer sees the whole loop without teaching or spending anything.
-const DEMO = ui => {
+const DEMO = (ui, { w, h }) => {
+  const x = w / 2, y = h / 2 - 25, rx = w > 1000 ? 430 : 270, L = x - rx, R = x + rx; // the Sun, and the Earth on either side
   const vi = ui === 'vi', round = (x, y, rx, ry = rx) => Array.from({ length: 49 }, (_, i) => [Math.round(x + rx * Math.cos(i / 48 * 6.283)), Math.round(y + ry * Math.sin(i / 48 * 6.283))]);
   const strokes = [], log = [];
   const draw = (g, t, t1, c, p, more = {}) => {
@@ -9,16 +10,16 @@ const DEMO = ui => {
   };
   const say = (t, text) => log.push({ t, k: 'say', text });
   say(500, vi ? 'Hôm nay mình giảng vì sao có mùa. Ở giữa là mặt trời.' : 'Today I will explain why we have seasons. The Sun is in the middle.');
-  draw(1, 900, 2400, 1, round(600, 350, 75)); draw(1, 2500, 3400, 1, [[vi ? 535 : 568, 435]], { tx: vi ? 'Mặt trời' : 'Sun' });
+  draw(1, 900, 2400, 1, round(x, y, 75)); draw(1, 2500, 3400, 1, [[vi ? x - 65 : x - 32, y + 85]], { tx: vi ? 'Mặt trời' : 'Sun' });
   say(5200, vi ? 'Trái đất đi một vòng quanh mặt trời hết một năm.' : 'The Earth takes one year to go around the Sun.');
-  draw(2, 5500, 8200, 0, round(600, 350, 430, 235));
-  draw(3, 9000, 9900, 3, round(170, 350, 42)); draw(3, 10000, 10700, 3, [[vi ? 65 : 20, 400]], { tx: vi ? 'Hè' : 'Summer' });
-  draw(4, 11400, 12300, 3, round(1030, 350, 42)); draw(4, 12400, 13100, 3, [[1060, 400]], { tx: vi ? 'Đông' : 'Winter' });
-  const p = round(170, 350, 30); log.push({ t: 14000, k: 'point', gs: [3], b: [140, 320, 200, 380], p, d: 2500 });
+  draw(2, 5500, 8200, 0, round(x, y, rx, 235));
+  draw(3, 9000, 9900, 3, round(L, y, 42)); draw(3, 10000, 10700, 3, [[L + 58, y - 28]], { tx: vi ? 'Hè' : 'Summer' });
+  draw(4, 11400, 12300, 3, round(R, y, 42)); draw(4, 12400, 13100, 3, [[R - (vi ? 132 : 160), y - 28]], { tx: vi ? 'Đông' : 'Winter' });
+  const p = round(L, y, 30); log.push({ t: 14000, k: 'point', gs: [3], b: [L - 30, y - 30, L + 30, y + 30], p, d: 2500 });
   say(14100, vi ? 'Mùa hè nóng hơn vì lúc đó trái đất ở gần mặt trời hơn.' : 'Summer is hotter because the Earth is closer to the Sun then.');
   log.push({ t: 19500, k: 'stu', m: 'ask', g: 3, text: vi ? 'Vậy mùa hè là cả trái đất cùng nóng một lúc hả bạn?' : 'So in summer the whole Earth gets hot at the same time?' });
   say(24500, vi ? 'À không, mỗi nơi một khác. Với lại trục trái đất còn bị nghiêng nữa.' : 'Well no, it depends on where you are. Oh, and the axis is tilted too.');
-  draw(5, 25500, 26500, 2, [[143, 283], [152, 305], [170, 350], [188, 395], [197, 417]]);
+  draw(5, 25500, 26500, 2, [[-27, -67], [-18, -45], [0, 0], [18, 45], [27, 67]].map(([a, b]) => [L + a, y + b]));
   const j = vi ? {
     verdict: 'Bạn nắm đường đi của trái đất, nhưng nguyên nhân sinh ra mùa thì chưa đúng.',
     wrong: [{ quote: 'Mùa hè nóng hơn vì lúc đó trái đất ở gần mặt trời hơn', why: 'Trái đất ở xa mặt trời nhất vào đầu tháng 7, đúng giữa mùa hè của bán cầu Bắc.', correct: 'Mùa có là do trục trái đất nghiêng khoảng 23,5 độ. Nửa nào ngả về phía mặt trời thì nắng chiếu thẳng hơn và ngày dài hơn, nên nóng hơn.' }],
@@ -36,5 +37,5 @@ const DEMO = ui => {
   };
   const r = vi ? { understood: ['Trái đất đi quanh mặt trời, một vòng là một năm.', 'Mùa hè là lúc trái đất ở gần mặt trời nên nóng.'], unclear: ['Trục bị nghiêng thì liên quan gì tới mùa?'] }
     : { understood: ['The Earth goes around the Sun, once a year.', 'Summer is when the Earth is close to the Sun, so it is hot.'], unclear: ['What does the tilted axis have to do with seasons?'] };
-  return { demo: true, topic: vi ? 'Vì sao có mùa?' : 'Why do we have seasons?', last: 27000, strokes, log, report: { r, j } };
+  return { demo: true, w, h, topic: vi ? 'Vì sao có mùa?' : 'Why do we have seasons?', last: 27000, strokes, log, report: { r, j } };
 };

@@ -1,6 +1,6 @@
 {
   "name": "feynman-board",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Learn by teaching: draw, point and talk on a chalkboard while Claude plays the student, then the examiner.",
   "license": "MIT",
   "keywords": ["feynman", "learning", "whiteboard", "teach-back"],
